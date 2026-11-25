@@ -1,0 +1,42 @@
+"""Shapes of the JSON the API accepts. Pydantic rejects anything that does not fit."""
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    classes: list[str] = Field(min_length=1)
+
+    @field_validator("classes")
+    @classmethod
+    def clean_classes(cls, classes: list[str]) -> list[str]:
+        cleaned = [c.strip() for c in classes]
+        if any(not c for c in cleaned):
+            raise ValueError("class names must not be empty")
+        if len(set(cleaned)) != len(cleaned):
+            raise ValueError("class names must be unique")
+        return cleaned
+
+
+class AnnotationIn(BaseModel):
+    class_name: str
+    x: float = Field(ge=0)
+    y: float = Field(ge=0)
+    w: float = Field(gt=0)
+    h: float = Field(gt=0)
+    polygon: list[list[float]] | None = None
+    origin: Literal["manual", "model"] = "manual"
+    proposal_id: int | None = None
+
+
+class AnnotationsSave(BaseModel):
+    annotations: list[AnnotationIn]
+    status: Literal["in_progress", "done"] = "done"
+
+
+class EventIn(BaseModel):
+    image_id: int | None = None
+    mode: Literal["manual", "assisted"]
+    event_type: str = Field(min_length=1, max_length=50)
+    payload: dict = Field(default_factory=dict)

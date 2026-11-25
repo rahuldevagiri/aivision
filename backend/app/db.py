@@ -114,3 +114,88 @@ def _project_to_dict(row: sqlite3.Row) -> dict:
     project = dict(row)
     project["classes"] = json.loads(project["classes"])
     return project
+
+def get_project(project_id: int) -> dict | None:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    return _project_to_dict(row) if row else None
+
+
+# ---------- images ----------
+
+def add_image(project_id: int, file_name: str, width: int, height: int) -> int:
+    with get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO images (project_id, file_name, width, height, uploaded_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (project_id, file_name, width, height, now()),
+        )
+        return cur.lastrowid
+
+
+def delete_image(image_id: int) -> None:
+    with get_conn() as conn:
+        conn.execute("DELETE FROM images WHERE id = ?", (image_id,))
+
+
+def get_image(image_id: int) -> dict | None:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM images WHERE id = ?", (image_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def list_images(project_id: int) -> list[dict]:
+    """All images of a project, each with the number of boxes it has."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT images.*, "
+            "  (SELECT COUNT(*) FROM annotations WHERE annotations.image_id = images.id) "
+            "  AS annotation_count "
+            "FROM images WHERE project_id = ? ORDER BY id",
+            (project_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+# ---------- annotations ----------
+
+def list_annotations(image_id: int) -> list[dict]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM annotations WHERE image_id = ? ORDER BY id", (image_id,)
+        ).fetchall()
+    annotations = []
+    for row in rows:
+        annotation = dict(row)
+        if annotation["polygon"] is not None:
+            annotation["polygon"] = json.loads(annotation["polygon"])
+        annotations.append(annotation)
+    return annotations
+
+
+def replace_annotations(image_id: int, annotations: list[dict], status: str) -> None:
+    """Swap all boxes of one image for a new set, in a single transaction."""
+    timestamp = now()
+    with get_conn() as conn:
+        conn.execute("DELETE FROM annotations WHERE image_id = ?", (image_id,))
+        for a in annotations:
+            polygon = json.dumps(a["polygon"]) if a.get("polygon") else None
+            conn.execute(
+                "INSERT INTO annotations (image_id, class_name, x, y, w, h, polygon, "
+                "origin, proposal_id, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (image_id, a["class_name"], a["x"], a["y"], a["w"], a["h"], polygon,
+                 a.get("origin", "manual"), a.get("proposal_id"), timestamp, timestamp),
+            )
+        conn.execute("UPDATE images SET status = ? WHERE id = ?", (status, image_id))
+
+
+# ---------- events ----------
+
+def log_event(image_id: int | None, mode: str, event_type: str, payload: dict) -> int:
+    with get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO events (image_id, mode, event_type, payload, ts) VALUES (?, ?, ?, ?, ?)",
+            (image_id, mode, event_type, json.dumps(payload), now()),
+        )
+        return cur.lastrowid
