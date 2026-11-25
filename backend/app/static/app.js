@@ -1,0 +1,314 @@
+// Page logic: talks to the API, fills the side panels and handles the keyboard.
+// The drawing itself lives in canvas.js.
+import { AnnotationCanvas } from "./canvas.js";
+
+const COLORS = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4",
+                "#42d4f4", "#f032e6", "#9a6324", "#808000"];
+
+const state = {
+  projects: [],
+  project: null,
+  images: [],
+  index: -1,          // position of the open image in state.images
+  dirty: false,       // unsaved changes on the open image?
+  openedAt: 0,        // when the open image was shown, for timing
+  mode: "manual",     // "manual" or "assisted", recorded with every event
+};
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- API helpers ----------
+
+async function api(method, url, body) {
+  const options = { method, headers: {} };
+  if (body instanceof FormData) {
+    options.body = body;
+  } else if (body !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(url, options);
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : response.statusText);
+  }
+  return response.json();
+}
+
+// Events are fire-and-forget: a failed log must never block annotating.
+function logEvent(eventType, payload = {}) {
+  const image = state.images[state.index];
+  api("POST", "/api/events", {
+    image_id: image ? image.id : null,
+    mode: state.mode,
+    event_type: eventType,
+    payload,
+  }).catch((err) => console.warn("event not logged:", err));
+}
+
+function setStatus(message, isError = false) {
+  $("status").textContent = message;
+  $("status").classList.toggle("error", isError);
+}
+
+function colorFor(className) {
+  const i = state.project ? state.project.classes.indexOf(className) : -1;
+  return COLORS[(i < 0 ? 0 : i) % COLORS.length];
+}
+
+// ---------- canvas ----------
+
+const canvas = new AnnotationCanvas($("canvas"), {
+  colorFor,
+  onChange(kind) {
+    state.dirty = true;
+    logEvent(kind, { box_count: canvas.boxes.length });
+    renderBoxList();
+  },
+  onSelect(index) {
+    renderBoxList();
+    if (index >= 0) highlightClass(canvas.boxes[index].class_name);
+  },
+});
+
+// ---------- projects ----------
+
+async function loadProjects(selectId) {
+  state.projects = await api("GET", "/api/projects");
+  const select = $("project-select");
+  select.innerHTML = "";
+  for (const p of state.projects) {
+    select.add(new Option(p.name, p.id));
+  }
+  if (state.projects.length === 0) {
+    setStatus("Create a project to begin.");
+    return;
+  }
+  select.value = selectId ?? state.projects[0].id;
+  await openProject(Number(select.value));
+}
+
+async function openProject(projectId) {
+  state.project = state.projects.find((p) => p.id === projectId);
+  state.index = -1;
+  renderClasses();
+  setCurrentClass(state.project.classes[0]);
+  await loadImages();
+  if (state.images.length > 0) await openImage(firstUnfinished());
+  else setStatus("Upload images to start labelling.");
+}
+
+async function createProject() {
+  const name = prompt("Project name:");
+  if (!name) return;
+  const classText = prompt("Classes, separated by commas:", "helmet, vest, person");
+  if (!classText) return;
+  const classes = classText.split(",").map((c) => c.trim()).filter(Boolean);
+  try {
+    const project = await api("POST", "/api/projects", { name, classes });
+    await loadProjects(project.id);
+  } catch (err) {
+    setStatus(`Could not create project: ${err.message}`, true);
+  }
+}
+
+// ---------- images ----------
+
+async function loadImages() {
+  state.images = await api("GET", `/api/projects/${state.project.id}/images`);
+  renderImageList();
+}
+
+function firstUnfinished() {
+  const i = state.images.findIndex((img) => img.status !== "done");
+  return i >= 0 ? i : 0;
+}
+
+async function uploadImages(fileList) {
+  if (!state.project || fileList.length === 0) return;
+  const form = new FormData();
+  for (const file of fileList) form.append("files", file);
+  setStatus(`Uploading ${fileList.length} file(s)...`);
+  try {
+    const result = await api("POST", `/api/projects/${state.project.id}/images`, form);
+    const skipped = result.skipped.map((s) => `${s.file_name} (${s.reason})`).join(", ");
+    setStatus(`Uploaded ${result.uploaded.length}.` + (skipped ? ` Skipped: ${skipped}` : ""));
+    await loadImages();
+    if (state.index < 0 && state.images.length > 0) await openImage(0);
+  } catch (err) {
+    setStatus(`Upload failed: ${err.message}`, true);
+  }
+}
+
+function loadImageElement(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("image failed to load"));
+    img.src = url;
+  });
+}
+
+async function openImage(index) {
+  if (index < 0 || index >= state.images.length) return;
+  if (state.dirty) await save("in_progress");   // never lose work when switching images
+
+  const image = state.images[index];
+  try {
+    const [element, boxes] = await Promise.all([
+      loadImageElement(`/api/images/${image.id}/file`),
+      api("GET", `/api/images/${image.id}/annotations`),
+    ]);
+    state.index = index;
+    state.dirty = false;
+    state.openedAt = performance.now();
+    canvas.setImage(element, boxes);
+    renderImageList();
+    renderBoxList();
+    setStatus(`${image.file_name} (${index + 1} of ${state.images.length})`);
+    logEvent("image_opened");
+  } catch (err) {
+    setStatus(`Could not open image: ${err.message}`, true);
+  }
+}
+
+async function save(status = "done") {
+  const image = state.images[state.index];
+  if (!image) return false;
+  const boxes = canvas.getBoxes().map((b) => ({
+    class_name: b.class_name, x: b.x, y: b.y, w: b.w, h: b.h,
+    polygon: b.polygon ?? null, origin: b.origin ?? "manual", proposal_id: b.proposal_id ?? null,
+  }));
+  try {
+    await api("PUT", `/api/images/${image.id}/annotations`, { annotations: boxes, status });
+    state.dirty = false;
+    image.status = status;
+    image.annotation_count = boxes.length;
+    logEvent("image_saved", {
+      status,
+      box_count: boxes.length,
+      seconds_open: Math.round(performance.now() - state.openedAt) / 1000,
+    });
+    renderImageList();
+    setStatus(`Saved ${boxes.length} box(es) on ${image.file_name}.`);
+    return true;
+  } catch (err) {
+    setStatus(`Save failed: ${err.message}`, true);
+    return false;
+  }
+}
+
+async function saveAndNext() {
+  if (await save("done")) await openImage(Math.min(state.index + 1, state.images.length - 1));
+}
+
+// ---------- side panels ----------
+
+function renderImageList() {
+  const list = $("image-list");
+  list.innerHTML = "";
+  state.images.forEach((img, i) => {
+    const li = document.createElement("li");
+    li.className = i === state.index ? "active" : "";
+    li.innerHTML = `<span class="dot ${img.status}"></span>
+                    <span class="name"></span>
+                    <span class="count">${img.annotation_count}</span>`;
+    li.querySelector(".name").textContent = img.file_name;   // textContent: file names are never treated as HTML
+    li.onclick = () => openImage(i);
+    list.appendChild(li);
+  });
+  const done = state.images.filter((img) => img.status === "done").length;
+  $("progress").textContent = `${done} / ${state.images.length} done`;
+}
+
+function renderClasses() {
+  const container = $("class-list");
+  container.innerHTML = "";
+  state.project.classes.forEach((name, i) => {
+    const button = document.createElement("button");
+    button.dataset.className = name;
+    button.innerHTML = `<span class="swatch" style="background:${colorFor(name)}"></span>
+                        <span class="label"></span><kbd>${i < 9 ? i + 1 : ""}</kbd>`;
+    button.querySelector(".label").textContent = name;
+    button.onclick = () => chooseClass(name);
+    container.appendChild(button);
+  });
+}
+
+function chooseClass(name) {
+  setCurrentClass(name);
+  canvas.setClassOfSelected(name);   // also relabels the selected box, if any
+}
+
+function setCurrentClass(name) {
+  canvas.currentClass = name;
+  highlightClass(name);
+}
+
+function highlightClass(name) {
+  for (const button of $("class-list").children) {
+    button.classList.toggle("active", button.dataset.className === name);
+  }
+}
+
+function renderBoxList() {
+  const list = $("box-list");
+  list.innerHTML = "";
+  canvas.boxes.forEach((box, i) => {
+    const li = document.createElement("li");
+    li.className = i === canvas.selected ? "active" : "";
+    li.innerHTML = `<span class="swatch" style="background:${colorFor(box.class_name)}"></span>
+                    <span class="label"></span>
+                    <span class="size">${Math.round(box.w)}×${Math.round(box.h)}</span>`;
+    li.querySelector(".label").textContent = box.class_name;
+    li.onclick = () => canvas.select(i);
+    list.appendChild(li);
+  });
+  $("box-count").textContent = canvas.boxes.length;
+}
+
+// ---------- keyboard ----------
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select, textarea")) return;
+  const ctrl = e.ctrlKey || e.metaKey;
+
+  if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); save("done"); }
+  else if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); canvas.undo(); }
+  else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); canvas.deleteSelected(); }
+  else if (e.key === "Enter") { e.preventDefault(); saveAndNext(); }
+  else if (e.key === "ArrowRight") openImage(state.index + 1);
+  else if (e.key === "ArrowLeft") openImage(state.index - 1);
+  else if (e.key === "Escape") canvas.select(-1);
+  else if (e.key.toLowerCase() === "f") canvas.fitToView();
+  else if (e.key === " ") { e.preventDefault(); canvas.panKeyDown = true; }
+  else if (/^[1-9]$/.test(e.key) && state.project) {
+    const name = state.project.classes[Number(e.key) - 1];
+    if (name) chooseClass(name);
+  }
+});
+
+document.addEventListener("keyup", (e) => {
+  if (e.key === " ") canvas.panKeyDown = false;
+});
+
+// Warn before closing the tab with unsaved work.
+window.addEventListener("beforeunload", (e) => {
+  if (state.dirty) e.preventDefault();
+});
+
+// ---------- buttons ----------
+
+$("project-select").onchange = (e) => openProject(Number(e.target.value));
+$("new-project").onclick = createProject;
+$("upload-input").onchange = (e) => { uploadImages(e.target.files); e.target.value = ""; };
+$("mode-select").onchange = (e) => { state.mode = e.target.value; };
+$("save").onclick = () => save("done");
+$("save-next").onclick = saveAndNext;
+$("prev").onclick = () => openImage(state.index - 1);
+$("next").onclick = () => openImage(state.index + 1);
+$("fit").onclick = () => canvas.fitToView();
+$("delete").onclick = () => canvas.deleteSelected();
+$("undo").onclick = () => canvas.undo();
+
+loadProjects().catch((err) => setStatus(`Could not reach the server: ${err.message}`, true));

@@ -152,3 +152,11 @@ def test_sideways_phone_photo_is_rotated_upright(client):
     uploaded = client.post(f"/api/projects/{project_id}/images", files=files).json()["uploaded"][0]
 
     assert (uploaded["width"], uploaded["height"]) == (480, 640)
+
+
+def test_web_page_is_served(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "AnnotateAI" in page.text
+    assert client.get("/canvas.js").status_code == 200
+    assert client.get("/api/health").json() == {"status": "ok"}   # API still wins over static files

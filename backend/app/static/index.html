@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AnnotateAI</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <strong class="brand">AnnotateAI</strong>
+    <select id="project-select" title="Project"></select>
+    <button id="new-project">New project</button>
+    <label class="button">
+      Upload images
+      <input id="upload-input" type="file" accept="image/*" multiple hidden>
+    </label>
+    <label>
+      Mode
+      <select id="mode-select" title="Recorded with every event for the effort study">
+        <option value="manual">Manual</option>
+        <option value="assisted">AI-assisted</option>
+      </select>
+    </label>
+    <span id="status" class="status"></span>
+  </header>
+
+  <main>
+    <aside class="left">
+      <h2>Images <span id="progress" class="muted"></span></h2>
+      <ul id="image-list" class="list"></ul>
+    </aside>
+
+    <section class="stage">
+      <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
+      <div class="toolbar">
+        <button id="prev" title="Previous image (←)">← Prev</button>
+        <button id="next" title="Next image (→)">Next →</button>
+        <button id="fit" title="Fit image to view (F)">Fit</button>
+        <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="delete" title="Delete selected box (Del)">Delete</button>
+        <span class="spacer"></span>
+        <button id="save" title="Save (Ctrl+S)">Save</button>
+        <button id="save-next" class="primary" title="Save and open next image (Enter)">Save &amp; next</button>
+      </div>
+    </section>
+
+    <aside class="right">
+      <h2>Classes</h2>
+      <div id="class-list" class="classes"></div>
+      <h2>Boxes <span id="box-count" class="muted">0</span></h2>
+      <ul id="box-list" class="list"></ul>
+      <details class="help" open>
+        <summary>Shortcuts</summary>
+        <p><b>Drag</b> draw a box · <b>Click</b> select · <b>Drag selected</b> move · <b>Corners</b> resize</p>
+        <p><b>1–9</b> class · <b>Del</b> delete · <b>Ctrl+Z</b> undo · <b>Esc</b> deselect</p>
+        <p><b>Wheel</b> zoom · <b>Space/right drag</b> pan · <b>F</b> fit</p>
+        <p><b>Enter</b> save &amp; next · <b>Ctrl+S</b> save · <b>← →</b> switch image</p>
+      </details>
+    </aside>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

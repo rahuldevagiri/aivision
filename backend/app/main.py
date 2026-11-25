@@ -5,11 +5,13 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app import db, storage
 from app.schemas import AnnotationsSave, EventIn, ProjectCreate
 
 BOX_TOLERANCE_PX = 1.0
+STATIC_DIR = Path(__file__).parent / "static"
 
 
 @asynccontextmanager
@@ -140,3 +142,10 @@ def log_event(body: EventIn) -> dict:
         require_image(body.image_id)
     event_id = db.log_event(body.image_id, body.mode, body.event_type, body.payload)
     return {"id": event_id}
+
+
+# ---------- web page ----------
+
+# Mounted last on purpose: any URL not matched by an /api route above
+# falls through to the files in static/ (index.html, app.js, canvas.js, styles.css).
+app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
