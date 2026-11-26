@@ -20,7 +20,11 @@
 | SQLite (Python standard library) | Database | Public domain |
 | pytest | Automated tests | MIT |
 | PyTorch | Running the AI models | BSD-3-Clause |
+| Hugging Face Transformers | Loading and running OWLv2 locally | Apache 2.0 |
+| torchvision | Non-maximum suppression (`nms`) | BSD-3-Clause |
 
 ## Models
 
-(Added as each model is integrated.)
+- **OWLv2** (`google/owlv2-base-patch16-ensemble`): Minderer, M., Gritsenko, A., & Houlsby, N. (2023).
+  Scaling Open-Vocabulary Object Detection. *NeurIPS 2023*. arXiv:2306.09683. License: Apache 2.0.
+  Used zero-shot for text-prompted box proposals. Weights downloaded from Hugging Face and run locally.
