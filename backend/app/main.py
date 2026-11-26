@@ -1,22 +1,41 @@
 """HTTP API. Each decorated function below is one URL the browser can call."""
+import os
 import sqlite3
+import threading
+import time
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from PIL import Image
 
 from app import db, storage
-from app.schemas import AnnotationsSave, EventIn, ProjectCreate
+from app.models.owlv2 import DEFAULT_PROMPTS, Owlv2Detector
+from app.schemas import AnnotationsSave, EventIn, ProjectCreate, ProposalRequest
 
 BOX_TOLERANCE_PX = 1.0
 STATIC_DIR = Path(__file__).parent / "static"
 
 
+# One detector for the whole server: the model is loaded once and shared.
+detector = Owlv2Detector()
+
+
+def get_detector() -> Owlv2Detector:
+    """FastAPI dependency. Tests replace it with a fake detector, so they never load the model."""
+    return detector
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_db()
+    if os.environ.get("PRELOAD_MODELS") == "1":
+        # Load the model in the background so the first "AI suggest" click is fast,
+        # without making the server wait before it accepts requests.
+        threading.Thread(target=detector.load, daemon=True).start()
     yield
 
 
@@ -120,9 +139,12 @@ def save_annotations(image_id: int, body: AnnotationsSave) -> list[dict]:
     image = require_image(image_id)
     project = require_project(image["project_id"])
 
+    own_proposals = {p["id"] for p in db.list_proposals(image_id)}
     for a in body.annotations:
         if a.class_name not in project["classes"]:
             raise HTTPException(422, f"Unknown class '{a.class_name}'")
+        if a.proposal_id is not None and a.proposal_id not in own_proposals:
+            raise HTTPException(422, "proposal_id belongs to no proposal of this image")
         if (a.x + a.w > image["width"] + BOX_TOLERANCE_PX
                 or a.y + a.h > image["height"] + BOX_TOLERANCE_PX):
             raise HTTPException(422, "Box lies outside the image")
@@ -142,6 +164,49 @@ def log_event(body: EventIn) -> dict:
         require_image(body.image_id)
     event_id = db.log_event(body.image_id, body.mode, body.event_type, body.payload)
     return {"id": event_id}
+
+
+# ---------- AI proposals ----------
+
+def prompts_for_project(classes: list[str], custom: dict[str, str | None] | None) -> dict[str, str | None]:
+    """Pick the prompts to send to the model for a project's classes."""
+    if custom is not None:
+        unknown = {c for c in custom.values() if c is not None and c not in classes}
+        if unknown:
+            raise HTTPException(422, f"Prompts point to classes not in this project: {sorted(unknown)}")
+        prompts = custom
+    else:
+        prompts = {text: c for text, c in DEFAULT_PROMPTS.items() if c is None or c in classes}
+    if not any(c is not None for c in prompts.values()):
+        raise HTTPException(422, "No prompts match this project's classes. Send custom prompts.")
+    return prompts
+
+
+@app.post("/api/images/{image_id}/proposals")
+def create_proposals(image_id: int, body: ProposalRequest,
+                     model: Owlv2Detector = Depends(get_detector)) -> dict:
+    image_row = require_image(image_id)
+    project = require_project(image_row["project_id"])
+    prompts = prompts_for_project(project["classes"], body.prompts)
+
+    with Image.open(storage.image_path(image_id, image_row["file_name"])) as image:
+        started = time.perf_counter()
+        detections = model.detect(image, prompts, threshold=body.threshold)
+        seconds = time.perf_counter() - started
+
+    proposals = db.replace_pending_proposals(image_id, model.name, [asdict(d) for d in detections])
+    return {"model": model.name, "seconds": round(seconds, 3), "proposals": proposals}
+
+
+@app.get("/api/images/{image_id}/proposals")
+def get_proposals(image_id: int) -> list[dict]:
+    require_image(image_id)
+    return db.list_proposals(image_id)
+
+
+@app.get("/api/models/status")
+def model_status(model: Owlv2Detector = Depends(get_detector)) -> dict:
+    return {"name": model.name, "loaded": model.loaded, "device": model.device}
 
 
 # ---------- web page ----------

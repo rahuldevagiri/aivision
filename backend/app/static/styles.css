@@ -107,5 +107,13 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); }
 }
 .spacer { flex: 1; }
 
+.small { font-size: 12px; }
+.ai-controls { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.ai-controls label { display: flex; flex-direction: column; gap: 2px; }
+.ai-controls input[type="range"] { width: 100%; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.list .score { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.swatch.dashed { background: none; border: 2px dashed; }
+
 .help { color: var(--muted); font-size: 12px; }
 .help p { margin: 4px 0; }

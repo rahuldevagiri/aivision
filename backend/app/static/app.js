@@ -5,6 +5,10 @@ import { AnnotationCanvas } from "./canvas.js";
 const COLORS = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4",
                 "#42d4f4", "#f032e6", "#9a6324", "#808000"];
 
+// The model is asked for everything above this score. The slider then hides
+// the weaker ones in the browser, so moving it needs no new model run.
+const SUGGEST_THRESHOLD = 0.1;
+
 const state = {
   projects: [],
   project: null,
@@ -13,6 +17,8 @@ const state = {
   dirty: false,       // unsaved changes on the open image?
   openedAt: 0,        // when the open image was shown, for timing
   mode: "manual",     // "manual" or "assisted", recorded with every event
+  suggesting: false,  // true while waiting for the model
+  modelReady: false,  // has the server finished loading the model?
 };
 
 const $ = (id) => document.getElementById(id);
@@ -60,14 +66,17 @@ function colorFor(className) {
 
 const canvas = new AnnotationCanvas($("canvas"), {
   colorFor,
-  onChange(kind) {
+  onChange(kind, details = {}) {
     state.dirty = true;
-    logEvent(kind, { box_count: canvas.boxes.length });
+    logEvent(kind, { box_count: canvas.boxes.length, ...details });
     renderBoxList();
+    renderProposalList();
   },
   onSelect(index) {
     renderBoxList();
-    if (index >= 0) highlightClass(canvas.boxes[index].class_name);
+    renderProposalList();
+    const item = index >= 0 ? canvas.boxes[index] : canvas.proposals[canvas.selectedProposal];
+    if (item) highlightClass(item.class_name);
   },
 });
 
@@ -155,21 +164,100 @@ async function openImage(index) {
 
   const image = state.images[index];
   try {
-    const [element, boxes] = await Promise.all([
+    const [element, boxes, proposals] = await Promise.all([
       loadImageElement(`/api/images/${image.id}/file`),
       api("GET", `/api/images/${image.id}/annotations`),
+      api("GET", `/api/images/${image.id}/proposals`),
     ]);
+    // Suggestions from an earlier visit that were never saved are still waiting.
+    const pending = proposals.filter((p) => p.decision === "pending").sort((a, b) => b.score - a.score);
     state.index = index;
     state.dirty = false;
     state.openedAt = performance.now();
-    canvas.setImage(element, boxes);
+    canvas.setImage(element, boxes, pending);
     renderImageList();
     renderBoxList();
+    renderProposalList();
     setStatus(`${image.file_name} (${index + 1} of ${state.images.length})`);
     logEvent("image_opened");
+    // In assisted mode an empty image gets suggestions right away.
+    if (state.mode === "assisted" && boxes.length === 0 && pending.length === 0) suggest();
   } catch (err) {
     setStatus(`Could not open image: ${err.message}`, true);
   }
+}
+
+// ---------- AI suggestions ----------
+
+async function suggest() {
+  const image = state.images[state.index];
+  if (!image || state.suggesting || state.mode !== "assisted") return;
+  // Save first: accepted boxes must point to proposals the server has stored as
+  // decided, because asking again replaces every proposal still pending.
+  if (state.dirty && !(await save("in_progress"))) return;
+
+  state.suggesting = true;
+  updateAiControls();
+  setStatus(state.modelReady ? "Asking the model..." : "Loading the model (first time takes about 25 s)...");
+  try {
+    const result = await api("POST", `/api/images/${image.id}/proposals`, { threshold: SUGGEST_THRESHOLD });
+    if (state.images[state.index]?.id !== image.id) return;   // user moved on meanwhile
+    canvas.setProposals(result.proposals);
+    renderProposalList();
+    const shown = canvas.visibleProposals().length;
+    setStatus(`Model suggested ${result.proposals.length} box(es), ${shown} shown, in ${result.seconds} s.`);
+    logEvent("ai_suggested", {
+      model: result.model, seconds: result.seconds, count: result.proposals.length,
+      shown, min_score: canvas.minScore,
+    });
+  } catch (err) {
+    setStatus(`AI suggest failed: ${err.message}`, true);
+  } finally {
+    state.suggesting = false;
+    updateAiControls();
+    refreshModelStatus();
+  }
+}
+
+async function refreshModelStatus() {
+  try {
+    const s = await api("GET", "/api/models/status");
+    state.modelReady = s.loaded;
+    $("model-status").textContent = s.loaded
+      ? `Model: ${s.name}, ready on ${s.device}`
+      : `Model: ${s.name}, not loaded yet`;
+  } catch {
+    $("model-status").textContent = "Model: status unknown";
+  }
+}
+
+function updateAiControls() {
+  const assisted = state.mode === "assisted";
+  $("suggest").disabled = !assisted || state.suggesting;
+  $("suggest").textContent = state.suggesting ? "Thinking..." : "AI suggest";
+  $("suggest").title = assisted ? "Ask the model for boxes on this image (S)"
+                                : "Switch Mode to AI-assisted to use suggestions";
+  $("accept-all").disabled = !assisted || canvas.visibleProposals().length === 0;
+}
+
+function renderProposalList() {
+  const list = $("proposal-list");
+  list.innerHTML = "";
+  canvas.proposals.forEach((p, i) => {
+    if (!canvas.isVisible(i)) return;
+    const li = document.createElement("li");
+    li.className = i === canvas.selectedProposal ? "active" : "";
+    li.innerHTML = `<span class="swatch dashed" style="border-color:${colorFor(p.class_name)}"></span>
+                    <span class="label"></span>
+                    <span class="score">${Math.round(p.score * 100)}%</span>`;
+    li.querySelector(".label").textContent = p.class_name;
+    li.onclick = () => canvas.selectProposal(i);
+    list.appendChild(li);
+  });
+  const shown = canvas.visibleProposals().length;
+  const total = canvas.proposals.length;
+  $("proposal-count").textContent = total ? `${shown} of ${total}` : "";
+  updateAiControls();
 }
 
 async function save(status = "done") {
@@ -275,7 +363,13 @@ document.addEventListener("keydown", (e) => {
 
   if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); save("done"); }
   else if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); canvas.undo(); }
+  else if (ctrl) return;   // leave other Ctrl shortcuts (copy, select all) to the browser
   else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); canvas.deleteSelected(); }
+  else if (e.key === "Tab") { e.preventDefault(); canvas.cycleProposal(e.shiftKey ? -1 : 1); }
+  else if (e.key.toLowerCase() === "a" && e.shiftKey) { if (state.mode === "assisted") canvas.acceptAllVisible(); }
+  else if (e.key.toLowerCase() === "a") canvas.acceptProposal();
+  else if (e.key.toLowerCase() === "x") canvas.rejectProposal();
+  else if (e.key.toLowerCase() === "s") suggest();
   else if (e.key === "Enter") { e.preventDefault(); saveAndNext(); }
   else if (e.key === "ArrowRight") openImage(state.index + 1);
   else if (e.key === "ArrowLeft") openImage(state.index - 1);
@@ -302,7 +396,23 @@ window.addEventListener("beforeunload", (e) => {
 $("project-select").onchange = (e) => openProject(Number(e.target.value));
 $("new-project").onclick = createProject;
 $("upload-input").onchange = (e) => { uploadImages(e.target.files); e.target.value = ""; };
-$("mode-select").onchange = (e) => { state.mode = e.target.value; };
+$("mode-select").onchange = (e) => {
+  state.mode = e.target.value;
+  e.target.blur();   // give the keyboard back to the shortcuts
+  updateAiControls();
+};
+$("suggest").onclick = suggest;
+$("accept-all").onclick = () => canvas.acceptAllVisible();
+$("min-score").oninput = (e) => {
+  const value = Number(e.target.value);
+  $("min-score-value").textContent = value.toFixed(2);
+  canvas.setMinScore(value);
+  renderProposalList();
+};
+$("min-score").onchange = (e) => {
+  logEvent("min_score_changed", { min_score: Number(e.target.value) });
+  e.target.blur();
+};
 $("save").onclick = () => save("done");
 $("save-next").onclick = saveAndNext;
 $("prev").onclick = () => openImage(state.index - 1);
@@ -310,5 +420,10 @@ $("next").onclick = () => openImage(state.index + 1);
 $("fit").onclick = () => canvas.fitToView();
 $("delete").onclick = () => canvas.deleteSelected();
 $("undo").onclick = () => canvas.undo();
+
+updateAiControls();
+refreshModelStatus();
+// While the model loads in the background (PRELOAD_MODELS=1), keep the status fresh.
+const statusTimer = setInterval(() => (state.modelReady ? clearInterval(statusTimer) : refreshModelStatus()), 3000);
 
 loadProjects().catch((err) => setStatus(`Could not reach the server: ${err.message}`, true));

@@ -46,6 +46,18 @@
     </section>
 
     <aside class="right">
+      <h2>AI suggestions <span id="proposal-count" class="muted"></span></h2>
+      <div class="ai-controls">
+        <button id="suggest" class="primary" title="Ask the model for boxes on this image (S)">AI suggest</button>
+        <span id="model-status" class="muted small">Model: checking...</span>
+        <label class="small" title="Hide suggestions the model is less sure about">
+          Min confidence <output id="min-score-value">0.20</output>
+          <input id="min-score" type="range" min="0.1" max="0.9" step="0.05" value="0.2">
+        </label>
+        <button id="accept-all" title="Accept every suggestion shown (Shift+A)">Accept all shown</button>
+      </div>
+      <ul id="proposal-list" class="list"></ul>
+
       <h2>Classes</h2>
       <div id="class-list" class="classes"></div>
       <h2>Boxes <span id="box-count" class="muted">0</span></h2>
@@ -56,6 +68,7 @@
         <p><b>1–9</b> class · <b>Del</b> delete · <b>Ctrl+Z</b> undo · <b>Esc</b> deselect</p>
         <p><b>Wheel</b> zoom · <b>Space/right drag</b> pan · <b>F</b> fit</p>
         <p><b>Enter</b> save &amp; next · <b>Ctrl+S</b> save · <b>← →</b> switch image</p>
+        <p><b>S</b> AI suggest · <b>Tab</b> next suggestion · <b>A</b> accept · <b>X/Del</b> reject · <b>Shift+A</b> accept all · <b>Double-click</b> accept</p>
       </details>
     </aside>
   </main>

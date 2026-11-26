@@ -108,8 +108,17 @@ class Owlv2Detector:
                 return
             # Imported here so the rest of the app starts quickly without transformers.
             from transformers import Owlv2ForObjectDetection, Owlv2Processor
-            self._processor = Owlv2Processor.from_pretrained(self.model_id)
-            self._model = Owlv2ForObjectDetection.from_pretrained(self.model_id).to(self.device).eval()
+            processor = Owlv2Processor.from_pretrained(self.model_id)
+            model = Owlv2ForObjectDetection.from_pretrained(self.model_id).to(self.device).eval()
+            # The first run is slow (about 8 s on a GPU) while CUDA and the image
+            # preprocessing set themselves up. Do it now on a dummy image with the
+            # real prompts, so the user's first request is fast.
+            dummy = Image.new("RGB", (960, 960))
+            inputs = processor(text=[list(DEFAULT_PROMPTS)], images=dummy, return_tensors="pt").to(self.device)
+            with torch.inference_mode():
+                model(**inputs)
+            # Only now report "loaded", so the status endpoint means "ready to use".
+            self._processor, self._model = processor, model
 
     @property
     def loaded(self) -> bool:

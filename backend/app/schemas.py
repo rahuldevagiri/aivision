@@ -35,6 +35,13 @@ class AnnotationsSave(BaseModel):
     status: Literal["in_progress", "done"] = "done"
 
 
+class ProposalRequest(BaseModel):
+    threshold: float = Field(default=0.2, gt=0, lt=1)
+    # Optional custom prompts: prompt text -> class name, or None for a distractor.
+    # Left out, the server uses the default prompts for the project's classes.
+    prompts: dict[str, str | None] | None = None
+
+
 class EventIn(BaseModel):
     image_id: int | None = None
     mode: Literal["manual", "assisted"]

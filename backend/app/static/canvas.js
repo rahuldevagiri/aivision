@@ -1,5 +1,6 @@
 // Annotation canvas: shows one image with its boxes and lets the user draw, select,
-// move and resize boxes with the mouse.
+// move and resize boxes with the mouse. It also shows AI proposals as dashed boxes
+// that the user accepts (they become normal boxes) or rejects.
 //
 // Two coordinate systems exist:
 //   image pixels  - where boxes are stored. They never change when you zoom.
@@ -16,12 +17,15 @@ export class AnnotationCanvas {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.colorFor = colorFor;   // class name -> colour
-    this.onChange = onChange;   // called after every edit, with the kind of edit
-    this.onSelect = onSelect;   // called when the selected box changes
+    this.onChange = onChange;   // called after every edit, with the kind of edit and details
+    this.onSelect = onSelect;   // called when the selected box or proposal changes
 
     this.image = null;
     this.boxes = [];
     this.selected = -1;
+    this.proposals = [];        // AI suggestions not yet accepted, highest score first
+    this.selectedProposal = -1;
+    this.minScore = 0.2;        // proposals below this score are hidden
     this.currentClass = null;
     this.view = { scale: 1, x: 0, y: 0 };
     this.action = null;         // what the mouse is doing right now
@@ -35,9 +39,11 @@ export class AnnotationCanvas {
 
   // ---------- public methods ----------
 
-  setImage(image, boxes) {
+  setImage(image, boxes, proposals = []) {
     this.image = image;
     this.boxes = boxes.map((b) => ({ ...b }));
+    this.proposals = proposals.map((p) => ({ ...p }));
+    this.selectedProposal = -1;
     this.history = [];
     this.select(-1);
     this.resize();
@@ -64,11 +70,13 @@ export class AnnotationCanvas {
 
   select(index) {
     this.selected = index;
+    if (index >= 0) this.selectedProposal = -1;   // only one thing is selected at a time
     this.onSelect(index);
     this.draw();
   }
 
   deleteSelected() {
+    if (this.selectedProposal >= 0) return this.rejectProposal();
     if (this.selected < 0) return;
     this.saveHistory();
     this.boxes.splice(this.selected, 1);
@@ -77,6 +85,16 @@ export class AnnotationCanvas {
   }
 
   setClassOfSelected(className) {
+    const p = this.proposals[this.selectedProposal];
+    if (p) {
+      // Fix the class before accepting. The server will count it as "edited".
+      if (p.class_name === className) return;
+      this.saveHistory();
+      p.class_name = className;
+      this.draw();
+      this.onChange("proposal_relabelled", { proposal_id: p.id });
+      return;
+    }
     if (this.selected < 0 || this.boxes[this.selected].class_name === className) return;
     this.saveHistory();
     this.boxes[this.selected].class_name = className;
@@ -86,9 +104,86 @@ export class AnnotationCanvas {
 
   undo() {
     if (this.history.length === 0) return;
-    this.boxes = JSON.parse(this.history.pop());
+    ({ boxes: this.boxes, proposals: this.proposals } = JSON.parse(this.history.pop()));
+    this.selectedProposal = -1;
     this.select(-1);
     this.onChange("undo");
+  }
+
+  // ---------- AI proposals ----------
+
+  setProposals(proposals) {
+    this.proposals = proposals.map((p) => ({ ...p }));
+    // Old undo steps may point to proposals the server has just replaced, so start fresh.
+    this.history = [];
+    this.selectProposal(this.nextVisibleProposal(0));
+  }
+
+  isVisible(index) {
+    return this.proposals[index].score >= this.minScore;
+  }
+
+  visibleProposals() {
+    return this.proposals.filter((p, i) => this.isVisible(i));
+  }
+
+  setMinScore(value) {
+    this.minScore = value;
+    if (this.selectedProposal >= 0 && !this.isVisible(this.selectedProposal)) this.selectProposal(-1);
+    else this.draw();
+  }
+
+  selectProposal(index) {
+    this.selectedProposal = index;
+    this.selected = -1;
+    this.onSelect(-1);
+    this.draw();
+  }
+
+  // First visible proposal at or after `from` (or before it, if step is -1),
+  // wrapping around the list. -1 if none is visible.
+  nextVisibleProposal(from, step = 1) {
+    const n = this.proposals.length;
+    for (let k = 0; k < n; k++) {
+      const i = (((from + k * step) % n) + n) % n;
+      if (this.isVisible(i)) return i;
+    }
+    return -1;
+  }
+
+  cycleProposal(step) {
+    if (this.proposals.length === 0) return;
+    const start = this.selectedProposal < 0 ? (step > 0 ? 0 : -1) : this.selectedProposal + step;
+    this.selectProposal(this.nextVisibleProposal(start, step));
+  }
+
+  // An accepted proposal becomes a normal box that remembers where it came from.
+  // If the user later moves or relabels the box, the server counts it as "edited".
+  acceptProposal(index = this.selectedProposal) {
+    if (index < 0) return;
+    this.saveHistory();
+    const [p] = this.proposals.splice(index, 1);
+    this.boxes.push(proposalToBox(p));
+    this.selectProposal(this.nextVisibleProposal(index));   // ready for the next A or X
+    this.onChange("proposal_accepted", { proposal_id: p.id, class_name: p.class_name, score: p.score });
+  }
+
+  rejectProposal(index = this.selectedProposal) {
+    if (index < 0) return;
+    this.saveHistory();
+    const [p] = this.proposals.splice(index, 1);
+    this.selectProposal(this.nextVisibleProposal(index));
+    this.onChange("proposal_rejected", { proposal_id: p.id, class_name: p.class_name, score: p.score });
+  }
+
+  acceptAllVisible() {
+    const accepted = this.visibleProposals();
+    if (accepted.length === 0) return;
+    this.saveHistory();
+    this.proposals = this.proposals.filter((p) => !accepted.includes(p));
+    this.boxes.push(...accepted.map(proposalToBox));
+    this.selectProposal(-1);
+    this.onChange("proposals_accepted_all", { count: accepted.length });
   }
 
   // ---------- coordinates ----------
@@ -154,6 +249,29 @@ export class AnnotationCanvas {
     return best;
   }
 
+  proposalAt(screenPoint) {
+    const p = this.toImage(screenPoint);
+    let best = -1;
+    this.proposals.forEach((b, i) => {
+      if (!this.isVisible(i)) return;
+      const inside = p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+      if (inside && (best < 0 || b.w * b.h < this.proposals[best].w * this.proposals[best].h)) best = i;
+    });
+    return best;
+  }
+
+  // The box or proposal under the mouse. The smaller one wins, as in boxAt().
+  itemAt(screenPoint) {
+    const box = this.boxAt(screenPoint);
+    const proposal = this.proposalAt(screenPoint);
+    if (proposal < 0) return { kind: "box", index: box };
+    if (box < 0) return { kind: "proposal", index: proposal };
+    const area = (b) => b.w * b.h;
+    return area(this.proposals[proposal]) < area(this.boxes[box])
+      ? { kind: "proposal", index: proposal }
+      : { kind: "box", index: box };
+  }
+
   // ---------- mouse ----------
 
   bindMouse() {
@@ -162,6 +280,11 @@ export class AnnotationCanvas {
     window.addEventListener("mousemove", (e) => this.onMouseMove(e));
     window.addEventListener("mouseup", (e) => this.onMouseUp(e));
     this.canvas.addEventListener("wheel", (e) => this.onWheel(e), { passive: false });
+    // Double-click a proposal to accept it.
+    this.canvas.addEventListener("dblclick", (e) => {
+      const item = this.itemAt(this.mousePosition(e));
+      if (item.kind === "proposal" && item.index >= 0) this.acceptProposal(item.index);
+    });
   }
 
   onMouseDown(event) {
@@ -183,11 +306,11 @@ export class AnnotationCanvas {
       return;
     }
 
-    const hit = this.boxAt(screen);
-    if (hit >= 0 && hit === this.selected) {
+    const hit = this.itemAt(screen);
+    if (hit.kind === "box" && hit.index >= 0 && hit.index === this.selected) {
       // Dragging the selected box moves it.
       this.saveHistory();
-      this.action = { type: "move", start, original: { ...this.boxes[hit] }, moved: false };
+      this.action = { type: "move", start, original: { ...this.boxes[hit.index] }, moved: false };
       return;
     }
 
@@ -240,7 +363,9 @@ export class AnnotationCanvas {
     if (!a) return;
 
     if (a.type === "pending") {
-      this.select(a.hit);   // it was a click: select the box under it, or nothing
+      // It was a click: select the box or proposal under it, or nothing.
+      if (a.hit.kind === "proposal") this.selectProposal(a.hit.index);
+      else this.select(a.hit.index);
     } else if (a.type === "draw") {
       const rect = rectFromPoints(a.start, a.end);
       if (rect.w >= MIN_BOX_SIZE && rect.h >= MIN_BOX_SIZE) {
@@ -286,11 +411,13 @@ export class AnnotationCanvas {
     else if (handle === "nw" || handle === "se") this.canvas.style.cursor = "nwse-resize";
     else if (handle === "ne" || handle === "sw") this.canvas.style.cursor = "nesw-resize";
     else if (this.selected >= 0 && this.boxAt(screen) === this.selected) this.canvas.style.cursor = "move";
+    else if (this.proposalAt(screen) >= 0) this.canvas.style.cursor = "pointer";
     else this.canvas.style.cursor = this.currentClass ? "crosshair" : "default";
   }
 
   saveHistory() {
-    this.history.push(JSON.stringify(this.boxes));
+    // Proposals are saved too, so undoing an accept or reject brings the proposal back.
+    this.history.push(JSON.stringify({ boxes: this.boxes, proposals: this.proposals }));
     if (this.history.length > MAX_HISTORY) this.history.shift();
   }
 
@@ -320,7 +447,12 @@ export class AnnotationCanvas {
     ctx.imageSmoothingEnabled = scale < 2;   // show sharp pixels when zoomed in far
     ctx.drawImage(this.image, x, y, this.image.width * scale, this.image.height * scale);
 
+    // Proposals first, so the user's own boxes are drawn on top of them.
+    this.proposals.forEach((p, i) => {
+      if (this.isVisible(i) && i !== this.selectedProposal) this.drawProposal(p, false);
+    });
     this.boxes.forEach((box, i) => this.drawBox(box, i === this.selected));
+    if (this.selectedProposal >= 0) this.drawProposal(this.proposals[this.selectedProposal], true);
 
     if (this.action?.type === "draw") {
       const preview = rectFromPoints(this.action.start, this.action.end);
@@ -363,6 +495,34 @@ export class AnnotationCanvas {
       ctx.fillText(label, topLeft.x + 4, labelY + 13);
     }
   }
+
+  // Dashed outline and a see-through label with the score: clearly "not yours yet".
+  drawProposal(p, isSelected) {
+    const ctx = this.ctx;
+    const color = this.colorFor(p.class_name);
+    const topLeft = this.toScreen({ x: p.x, y: p.y });
+    const w = p.w * this.view.scale;
+    const h = p.h * this.view.scale;
+
+    ctx.lineWidth = isSelected ? 3 : 1.5;
+    ctx.strokeStyle = color;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(topLeft.x, topLeft.y, w, h);
+    ctx.setLineDash([]);
+    if (isSelected) {
+      ctx.fillStyle = withAlpha(color, 0.2);
+      ctx.fillRect(topLeft.x, topLeft.y, w, h);
+    }
+
+    ctx.font = "12px system-ui, sans-serif";
+    const label = `${p.class_name} ${Math.round(p.score * 100)}%`;
+    const textWidth = ctx.measureText(label).width + 8;
+    const labelY = topLeft.y >= 18 ? topLeft.y - 18 : topLeft.y;
+    ctx.fillStyle = withAlpha(color, isSelected ? 0.95 : 0.6);
+    ctx.fillRect(topLeft.x, labelY, textWidth, 18);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(label, topLeft.x + 4, labelY + 13);
+  }
 }
 
 // ---------- small helpers ----------
@@ -375,6 +535,10 @@ function rectFromPoints(a, b) {
     w: Math.abs(a.x - b.x),
     h: Math.abs(a.y - b.y),
   };
+}
+
+function proposalToBox(p) {
+  return { class_name: p.class_name, x: p.x, y: p.y, w: p.w, h: p.h, origin: "model", proposal_id: p.id };
 }
 
 function opposite(corner) {
