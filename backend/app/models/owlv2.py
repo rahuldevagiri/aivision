@@ -29,6 +29,19 @@ DEFAULT_PROMPTS: dict[str, str | None] = {
 }
 
 
+# Score threshold per class: the one with the best F1 (balance of precision and recall)
+# in the zero-shot evaluation on 500 SH17 images, see results/owlv2_zero_shot/metrics.md.
+# Classes not listed use 0.2.
+CLASS_THRESHOLDS: dict[str, float] = {
+    "person": 0.14,
+    "head": 0.06,
+    "helmet": 0.30,
+    "safety-vest": 0.36,
+    "gloves": 0.20,
+    "glasses": 0.18,
+}
+
+
 @dataclass
 class Detection:
     class_name: str
@@ -92,6 +105,7 @@ class Owlv2Detector:
     """Loads the model once, on first use, and keeps it in memory."""
 
     name = "owlv2-base"
+    class_thresholds = CLASS_THRESHOLDS
 
     def __init__(self, model_id: str = MODEL_ID, device: str | None = None):
         self.model_id = model_id

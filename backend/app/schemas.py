@@ -33,6 +33,9 @@ class AnnotationIn(BaseModel):
 class AnnotationsSave(BaseModel):
     annotations: list[AnnotationIn]
     status: Literal["in_progress", "done"] = "done"
+    # Proposals the user explicitly rejected. Needed while an image is in progress:
+    # then untouched proposals stay pending, and only these become "rejected".
+    rejected_proposal_ids: list[int] = Field(default_factory=list)
 
 
 class ProposalRequest(BaseModel):
@@ -40,6 +43,12 @@ class ProposalRequest(BaseModel):
     # Optional custom prompts: prompt text -> class name, or None for a distractor.
     # Left out, the server uses the default prompts for the project's classes.
     prompts: dict[str, str | None] | None = None
+
+
+class AutoLabelRequest(BaseModel):
+    # Low on purpose: the browser hides weak proposals with per-class thresholds,
+    # and the reviewer can still show them by lowering the confidence slider.
+    threshold: float = Field(default=0.05, gt=0, lt=1)
 
 
 class EventIn(BaseModel):

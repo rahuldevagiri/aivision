@@ -152,5 +152,38 @@ def test_project_without_matching_default_prompts_needs_custom_prompts(client):
                        json={"prompts": {"a forklift": "forklift"}}).status_code == 200
 
 
+def test_unfinished_image_keeps_untouched_proposals_pending(client):
+    # Leaving an image half-reviewed (switching to another one) must not reject its suggestions.
+    image_id = make_image(client)
+    helmet, person = propose(client, image_id)["proposals"]
+
+    client.put(f"/api/images/{image_id}/annotations",
+               json={"annotations": [], "status": "in_progress", "rejected_proposal_ids": [helmet["id"]]})
+
+    decisions = {p["id"]: p["decision"] for p in client.get(f"/api/images/{image_id}/proposals").json()}
+    assert decisions == {helmet["id"]: "rejected", person["id"]: "pending"}
+
+    # Finishing the image decides everything: the untouched one becomes rejected.
+    client.put(f"/api/images/{image_id}/annotations", json={"annotations": [], "status": "done"})
+    decisions = {p["id"]: p["decision"] for p in client.get(f"/api/images/{image_id}/proposals").json()}
+    assert decisions[person["id"]] == "rejected"
+
+
+def test_rejected_ids_must_belong_to_the_image(client):
+    first, second = make_image(client), None
+    helmet = propose(client, first)["proposals"][0]
+    project_id = client.get(f"/api/images/{first}").json()["project_id"]
+    buffer = BytesIO()
+    Image.new("RGB", (64, 64)).save(buffer, format="PNG")
+    second = client.post(f"/api/projects/{project_id}/images",
+                         files=[("files", ("b.png", buffer.getvalue(), "image/png"))]).json()["uploaded"][0]["id"]
+
+    response = client.put(f"/api/images/{second}/annotations",
+                          json={"annotations": [], "rejected_proposal_ids": [helmet["id"]]})
+
+    assert response.status_code == 422
+
+
 def test_model_status(client):
-    assert client.get("/api/models/status").json() == {"name": "fake-detector", "loaded": True, "device": "cpu"}
+    assert client.get("/api/models/status").json() == {
+        "name": "fake-detector", "loaded": True, "device": "cpu", "class_thresholds": {}}

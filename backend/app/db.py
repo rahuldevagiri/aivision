@@ -173,7 +173,13 @@ def list_annotations(image_id: int) -> list[dict]:
     return annotations
 
 
-def replace_annotations(image_id: int, annotations: list[dict], status: str) -> None:
+def set_image_status(image_id: int, status: str) -> None:
+    with get_conn() as conn:
+        conn.execute("UPDATE images SET status = ? WHERE id = ?", (status, image_id))
+
+
+def replace_annotations(image_id: int, annotations: list[dict], status: str,
+                        rejected_proposal_ids: list[int] = ()) -> None:
     """Swap all boxes of one image for a new set, in a single transaction."""
     timestamp = now()
     with get_conn() as conn:
@@ -188,7 +194,7 @@ def replace_annotations(image_id: int, annotations: list[dict], status: str) -> 
                  a.get("origin", "manual"), a.get("proposal_id"), timestamp, timestamp),
             )
         conn.execute("UPDATE images SET status = ? WHERE id = ?", (status, image_id))
-        resolve_proposal_decisions(conn, image_id)
+        resolve_proposal_decisions(conn, image_id, status, set(rejected_proposal_ids))
 
 
 # ---------- proposals ----------
@@ -225,11 +231,13 @@ def list_proposals(image_id: int) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-def resolve_proposal_decisions(conn: sqlite3.Connection, image_id: int) -> None:
+def resolve_proposal_decisions(conn: sqlite3.Connection, image_id: int, status: str = "done",
+                               rejected_ids: set[int] = frozenset()) -> None:
     """After a save, decide what happened to each proposal of this image:
        accepted - an annotation uses it with the same class and box
        edited   - an annotation uses it, but the class or box was changed
-       rejected - no annotation uses it
+       rejected - the user rejected it, or the image is done and nothing uses it
+       pending  - the image is still in progress and the user has not decided yet
     Runs inside the caller's transaction, so boxes and decisions are saved together."""
     proposals = conn.execute("SELECT * FROM proposals WHERE image_id = ?", (image_id,)).fetchall()
     used = {row["proposal_id"]: row for row in conn.execute(
@@ -237,7 +245,8 @@ def resolve_proposal_decisions(conn: sqlite3.Connection, image_id: int) -> None:
     for p in proposals:
         a = used.get(p["id"])
         if a is None:
-            decision = "rejected"
+            # Leaving an image half-reviewed must not throw its suggestions away.
+            decision = "rejected" if p["id"] in rejected_ids or status == "done" else "pending"
         elif a["class_name"] == p["class_name"] and all(
                 abs(a[k] - p[k]) <= UNCHANGED_TOLERANCE_PX for k in ("x", "y", "w", "h")):
             decision = "accepted"

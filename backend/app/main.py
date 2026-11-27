@@ -17,8 +17,9 @@ from PIL import Image
 from starlette.background import BackgroundTask
 
 from app import db, export, storage
+from app.autolabel import AutoLabelJob
 from app.models.owlv2 import DEFAULT_PROMPTS, Owlv2Detector
-from app.schemas import AnnotationsSave, EventIn, ProjectCreate, ProposalRequest
+from app.schemas import AnnotationsSave, AutoLabelRequest, EventIn, ProjectCreate, ProposalRequest
 
 BOX_TOLERANCE_PX = 1.0
 STATIC_DIR = Path(__file__).parent / "static"
@@ -31,6 +32,9 @@ detector = Owlv2Detector()
 def get_detector() -> Owlv2Detector:
     """FastAPI dependency. Tests replace it with a fake detector, so they never load the model."""
     return detector
+
+
+auto_label_job = AutoLabelJob()
 
 
 @asynccontextmanager
@@ -144,6 +148,8 @@ def save_annotations(image_id: int, body: AnnotationsSave) -> list[dict]:
     project = require_project(image["project_id"])
 
     own_proposals = {p["id"] for p in db.list_proposals(image_id)}
+    if not set(body.rejected_proposal_ids) <= own_proposals:
+        raise HTTPException(422, "rejected_proposal_ids must be proposals of this image")
     for a in body.annotations:
         if a.class_name not in project["classes"]:
             raise HTTPException(422, f"Unknown class '{a.class_name}'")
@@ -154,7 +160,8 @@ def save_annotations(image_id: int, body: AnnotationsSave) -> list[dict]:
             raise HTTPException(422, "Box lies outside the image")
 
     try:
-        db.replace_annotations(image_id, [a.model_dump() for a in body.annotations], body.status)
+        db.replace_annotations(image_id, [a.model_dump() for a in body.annotations], body.status,
+                               body.rejected_proposal_ids)
     except sqlite3.IntegrityError:
         raise HTTPException(422, "proposal_id does not match an existing proposal")
     return db.list_annotations(image_id)
@@ -210,7 +217,30 @@ def get_proposals(image_id: int) -> list[dict]:
 
 @app.get("/api/models/status")
 def model_status(model: Owlv2Detector = Depends(get_detector)) -> dict:
-    return {"name": model.name, "loaded": model.loaded, "device": model.device}
+    return {"name": model.name, "loaded": model.loaded, "device": model.device,
+            "class_thresholds": getattr(model, "class_thresholds", {})}
+
+
+@app.post("/api/projects/{project_id}/auto-label", status_code=202)
+def start_auto_label(project_id: int, body: AutoLabelRequest,
+                     model: Owlv2Detector = Depends(get_detector)) -> dict:
+    """Start labelling every new, unlabelled image of the project in the background."""
+    project = require_project(project_id)
+    prompts = prompts_for_project(project["classes"], None)
+    image_ids = [i["id"] for i in db.list_images(project_id)
+                 if i["status"] == "new" and i["annotation_count"] == 0]
+    if not image_ids:
+        raise HTTPException(422, "No new, unlabelled images to auto-label")
+    try:
+        return auto_label_job.start(project_id, image_ids, model, prompts, body.threshold)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@app.get("/api/auto-label")
+def auto_label_status() -> dict:
+    """Progress of the current or last auto-label job."""
+    return auto_label_job.status()
 
 
 # ---------- export ----------

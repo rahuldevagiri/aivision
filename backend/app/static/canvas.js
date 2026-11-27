@@ -25,7 +25,10 @@ export class AnnotationCanvas {
     this.selected = -1;
     this.proposals = [];        // AI suggestions not yet accepted, highest score first
     this.selectedProposal = -1;
-    this.minScore = 0.2;        // proposals below this score are hidden
+    this.minScore = 0.2;        // proposals below this score are hidden...
+    this.classThresholds = {};  // ...or, when usePerClass is on, below their class's threshold
+    this.usePerClass = true;
+    this.knownProposalIds = new Set();   // every proposal shown on this image, decided or not
     this.currentClass = null;
     this.view = { scale: 1, x: 0, y: 0 };
     this.action = null;         // what the mouse is doing right now
@@ -43,6 +46,7 @@ export class AnnotationCanvas {
     this.image = image;
     this.boxes = boxes.map((b) => ({ ...b }));
     this.proposals = proposals.map((p) => ({ ...p }));
+    this.knownProposalIds = new Set(proposals.map((p) => p.id));
     this.selectedProposal = -1;
     this.history = [];
     this.select(-1);
@@ -114,13 +118,27 @@ export class AnnotationCanvas {
 
   setProposals(proposals) {
     this.proposals = proposals.map((p) => ({ ...p }));
+    this.knownProposalIds = new Set(proposals.map((p) => p.id));
     // Old undo steps may point to proposals the server has just replaced, so start fresh.
     this.history = [];
     this.selectProposal(this.nextVisibleProposal(0));
   }
 
+  thresholdFor(className) {
+    return this.usePerClass ? (this.classThresholds[className] ?? 0.2) : this.minScore;
+  }
+
   isVisible(index) {
-    return this.proposals[index].score >= this.minScore;
+    const p = this.proposals[index];
+    return p.score >= this.thresholdFor(p.class_name);
+  }
+
+  // Proposals the user removed with X, Del or by deleting the accepted box:
+  // known on this image, but neither pending any more nor used by a box.
+  rejectedProposalIds() {
+    const pending = new Set(this.proposals.map((p) => p.id));
+    const used = new Set(this.boxes.map((b) => b.proposal_id).filter((id) => id != null));
+    return [...this.knownProposalIds].filter((id) => !pending.has(id) && !used.has(id));
   }
 
   visibleProposals() {
@@ -129,6 +147,15 @@ export class AnnotationCanvas {
 
   setMinScore(value) {
     this.minScore = value;
+    this.afterVisibilityChange();
+  }
+
+  setUsePerClass(on) {
+    this.usePerClass = on;
+    this.afterVisibilityChange();
+  }
+
+  afterVisibilityChange() {
     if (this.selectedProposal >= 0 && !this.isVisible(this.selectedProposal)) this.selectProposal(-1);
     else this.draw();
   }
@@ -176,14 +203,16 @@ export class AnnotationCanvas {
     this.onChange("proposal_rejected", { proposal_id: p.id, class_name: p.class_name, score: p.score });
   }
 
-  acceptAllVisible() {
+  // Returns how many were accepted. kind names the event: a button press, or approval on review.
+  acceptAllVisible(kind = "proposals_accepted_all") {
     const accepted = this.visibleProposals();
-    if (accepted.length === 0) return;
+    if (accepted.length === 0) return 0;
     this.saveHistory();
     this.proposals = this.proposals.filter((p) => !accepted.includes(p));
     this.boxes.push(...accepted.map(proposalToBox));
     this.selectProposal(-1);
-    this.onChange("proposals_accepted_all", { count: accepted.length });
+    this.onChange(kind, { count: accepted.length });
+    return accepted.length;
   }
 
   // ---------- coordinates ----------

@@ -7,7 +7,8 @@ const COLORS = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4",
 
 // The model is asked for everything above this score. The slider then hides
 // the weaker ones in the browser, so moving it needs no new model run.
-const SUGGEST_THRESHOLD = 0.1;
+// 0.05 because the best threshold for "head" was 0.06 in the evaluation.
+const SUGGEST_THRESHOLD = 0.05;
 
 const state = {
   projects: [],
@@ -18,6 +19,7 @@ const state = {
   openedAt: 0,        // when the open image was shown, for timing
   mode: "manual",     // "manual" or "assisted", recorded with every event
   suggesting: false,  // true while waiting for the model
+  autoLabelling: false, // true while a background auto-label job runs
   modelReady: false,  // has the server finished loading the model?
 };
 
@@ -101,6 +103,7 @@ async function openProject(projectId) {
   state.project = state.projects.find((p) => p.id === projectId);
   state.index = -1;
   renderClasses();
+  renderThresholdHint();
   setCurrentClass(state.project.classes[0]);
   await loadImages();
   if (state.images.length > 0) await openImage(firstUnfinished());
@@ -180,8 +183,9 @@ async function openImage(index) {
     renderProposalList();
     setStatus(`${image.file_name} (${index + 1} of ${state.images.length})`);
     logEvent("image_opened");
-    // In assisted mode an empty image gets suggestions right away.
-    if (state.mode === "assisted" && boxes.length === 0 && pending.length === 0) suggest();
+    // In assisted mode an empty image gets suggestions right away
+    // (unless auto-label already ran on it and found nothing).
+    if (state.mode === "assisted" && boxes.length === 0 && pending.length === 0 && image.status === "new") suggest();
   } catch (err) {
     setStatus(`Could not open image: ${err.message}`, true);
   }
@@ -223,6 +227,9 @@ async function refreshModelStatus() {
   try {
     const s = await api("GET", "/api/models/status");
     state.modelReady = s.loaded;
+    canvas.classThresholds = s.class_thresholds ?? {};
+    renderThresholdHint();
+    renderProposalList();
     $("model-status").textContent = s.loaded
       ? `Model: ${s.name}, ready on ${s.device}`
       : `Model: ${s.name}, not loaded yet`;
@@ -238,6 +245,63 @@ function updateAiControls() {
   $("suggest").title = assisted ? "Ask the model for boxes on this image (S)"
                                 : "Switch Mode to AI-assisted to use suggestions";
   $("accept-all").disabled = !assisted || canvas.visibleProposals().length === 0;
+  // In review, Enter approves every suggestion still shown, so the button says so.
+  const approving = assisted && canvas.visibleProposals().length > 0;
+  $("save-next").textContent = approving ? "Approve & next" : "Save & next";
+  $("save-next").title = approving
+    ? "Accept every suggestion still shown, save, and open the next image (Enter)"
+    : "Save and open next image (Enter)";
+  const newCount = state.images.filter((img) => img.status === "new" && img.annotation_count === 0).length;
+  $("auto-label").disabled = !assisted || state.autoLabelling || newCount === 0;
+  if (!state.autoLabelling) $("auto-label").textContent = `Auto-label new images (${newCount})`;
+}
+
+function renderThresholdHint() {
+  const parts = (state.project?.classes ?? []).map((c) => `${c} ${canvas.thresholdFor(c).toFixed(2)}`);
+  $("threshold-hint").textContent = canvas.usePerClass ? parts.join(" · ") : "";
+}
+
+// ---------- auto-label ----------
+
+async function startAutoLabel() {
+  if (!state.project || state.mode !== "assisted") return;
+  if (state.dirty && !(await save("in_progress"))) return;
+  try {
+    const job = await api("POST", `/api/projects/${state.project.id}/auto-label`, {});
+    logEvent("auto_label_started", { images: job.total });
+    watchAutoLabel();
+  } catch (err) {
+    setStatus(`Auto-label failed: ${err.message}`, true);
+  }
+}
+
+// Ask the server for progress every second until the job ends.
+async function watchAutoLabel() {
+  state.autoLabelling = true;
+  updateAiControls();
+  while (true) {
+    const job = await api("GET", "/api/auto-label").catch(() => ({ running: false, error: "lost contact" }));
+    if (job.total) {
+      const perImage = job.done ? ` (${(job.seconds / job.done).toFixed(1)} s per image)` : "";
+      $("auto-label").textContent = `Auto-labelling ${job.done} / ${job.total}...`;
+      setStatus(`Auto-labelling ${job.done} of ${job.total} images${perImage}.`);
+    }
+    if (!job.running) {
+      state.autoLabelling = false;
+      await loadImages();
+      const failed = job.failed ? ` ${job.failed} failed: ${job.error}` : "";
+      setStatus(`Auto-label finished: ${job.done - (job.failed ?? 0)} image(s) ready for review, ` +
+                `${job.proposals ?? 0} suggestions.${failed}`, Boolean(job.failed));
+      // If the open image was just labelled and is untouched, show its suggestions.
+      const open = state.images[state.index];
+      if (open && open.status === "review" && !state.dirty && canvas.proposals.length === 0) {
+        await openImage(state.index);
+      }
+      updateAiControls();
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
 }
 
 function renderProposalList() {
@@ -263,12 +327,18 @@ function renderProposalList() {
 async function save(status = "done") {
   const image = state.images[state.index];
   if (!image) return false;
+  // Finishing an image in assisted mode is the review decision: every suggestion
+  // still shown is approved. The reviewer only has to reject or fix the wrong ones.
+  // Hidden (low-confidence) suggestions are not approved; the server rejects them.
+  let approved = 0;
+  if (status === "done" && state.mode === "assisted") approved = canvas.acceptAllVisible("review_approved");
   const boxes = canvas.getBoxes().map((b) => ({
     class_name: b.class_name, x: b.x, y: b.y, w: b.w, h: b.h,
     polygon: b.polygon ?? null, origin: b.origin ?? "manual", proposal_id: b.proposal_id ?? null,
   }));
   try {
-    await api("PUT", `/api/images/${image.id}/annotations`, { annotations: boxes, status });
+    await api("PUT", `/api/images/${image.id}/annotations`,
+              { annotations: boxes, status, rejected_proposal_ids: canvas.rejectedProposalIds() });
     state.dirty = false;
     image.status = status;
     image.annotation_count = boxes.length;
@@ -278,7 +348,8 @@ async function save(status = "done") {
       seconds_open: Math.round(performance.now() - state.openedAt) / 1000,
     });
     renderImageList();
-    setStatus(`Saved ${boxes.length} box(es) on ${image.file_name}.`);
+    setStatus(`Saved ${boxes.length} box(es) on ${image.file_name}` +
+              (approved ? `, ${approved} suggestion(s) approved.` : "."));
     return true;
   } catch (err) {
     setStatus(`Save failed: ${err.message}`, true);
@@ -367,7 +438,9 @@ function renderImageList() {
     list.appendChild(li);
   });
   const done = state.images.filter((img) => img.status === "done").length;
-  $("progress").textContent = `${done} / ${state.images.length} done`;
+  const review = state.images.filter((img) => img.status === "review").length;
+  $("progress").textContent = `${done} / ${state.images.length} done` + (review ? `, ${review} to review` : "");
+  updateAiControls();
 }
 
 function renderClasses() {
@@ -463,6 +536,15 @@ $("mode-select").onchange = (e) => {
   updateAiControls();
 };
 $("suggest").onclick = suggest;
+$("auto-label").onclick = startAutoLabel;
+$("per-class").onchange = (e) => {
+  canvas.setUsePerClass(e.target.checked);
+  $("min-score").disabled = e.target.checked;
+  renderThresholdHint();
+  renderProposalList();
+  logEvent("threshold_mode_changed", { per_class: e.target.checked });
+  e.target.blur();
+};
 $("export").onclick = exportProject;
 $("export-format").onchange = (e) => e.target.blur();
 $("accept-all").onclick = () => canvas.acceptAllVisible();
@@ -486,6 +568,8 @@ $("undo").onclick = () => canvas.undo();
 
 updateAiControls();
 refreshModelStatus();
+// A job may still be running from before a page reload: keep showing its progress.
+api("GET", "/api/auto-label").then((job) => { if (job.running) watchAutoLabel(); }).catch(() => {});
 // While the model loads in the background (PRELOAD_MODELS=1), keep the status fresh.
 const statusTimer = setInterval(() => (state.modelReady ? clearInterval(statusTimer) : refreshModelStatus()), 3000);
 
