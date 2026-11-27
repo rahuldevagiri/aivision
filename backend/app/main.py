@@ -1,18 +1,22 @@
 """HTTP API. Each decorated function below is one URL the browser can call."""
 import os
+import re
 import sqlite3
+import tempfile
 import threading
 import time
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
+from typing import Literal
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
+from starlette.background import BackgroundTask
 
-from app import db, storage
+from app import db, export, storage
 from app.models.owlv2 import DEFAULT_PROMPTS, Owlv2Detector
 from app.schemas import AnnotationsSave, EventIn, ProjectCreate, ProposalRequest
 
@@ -207,6 +211,34 @@ def get_proposals(image_id: int) -> list[dict]:
 @app.get("/api/models/status")
 def model_status(model: Owlv2Detector = Depends(get_detector)) -> dict:
     return {"name": model.name, "loaded": model.loaded, "device": model.device}
+
+
+# ---------- export ----------
+
+@app.get("/api/projects/{project_id}/export")
+def export_project(project_id: int,
+                   fmt: Literal["coco", "yolo", "voc"] = Query("coco", alias="format"),
+                   only_done: bool = True) -> FileResponse:
+    """Download the project's labels and images as one zip file."""
+    project = require_project(project_id)
+    images = [i for i in db.list_images(project_id) if not only_done or i["status"] == "done"]
+    if not images:
+        raise HTTPException(422, "No finished images to export. Save at least one image as done.")
+    annotations = {i["id"]: db.list_annotations(i["id"]) for i in images}
+
+    # Build the zip in a temporary file, not in memory: hundreds of photos can be large.
+    handle, temp_path = tempfile.mkstemp(suffix=".zip")
+    os.close(handle)
+    try:
+        export.write_zip(Path(temp_path), project, images, annotations, fmt,
+                         lambda image: storage.image_path(image["id"], image["file_name"]))
+    except Exception:
+        os.unlink(temp_path)
+        raise
+
+    safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", project["name"]).strip("_") or "project"
+    return FileResponse(temp_path, media_type="application/zip", filename=f"{safe_name}_{fmt}.zip",
+                        background=BackgroundTask(os.unlink, temp_path))   # deleted after sending
 
 
 # ---------- web page ----------

@@ -22,6 +22,14 @@
         <option value="assisted">AI-assisted</option>
       </select>
     </label>
+    <span class="group">
+      <select id="export-format" title="Export format">
+        <option value="coco">COCO</option>
+        <option value="yolo">YOLO</option>
+        <option value="voc">Pascal VOC</option>
+      </select>
+      <button id="export" title="Download the finished images and their labels as a zip">Export</button>
+    </span>
     <span id="status" class="status"></span>
   </header>
 

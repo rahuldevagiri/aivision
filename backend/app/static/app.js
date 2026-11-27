@@ -286,6 +286,67 @@ async function save(status = "done") {
   }
 }
 
+// ---------- export ----------
+
+async function exportProject() {
+  if (!state.project) return;
+  const format = $("export-format").value;
+  const fileName = `${state.project.name.replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "project"}_${format}.zip`;
+
+  // Chrome and Edge can show a real "Save as" dialog. It must open straight away,
+  // while the click still counts as the user's action, so it comes before any waiting.
+  let fileHandle = null;
+  if (window.showSaveFilePicker) {
+    try {
+      fileHandle = await window.showSaveFilePicker({
+        suggestedName: fileName,
+        types: [{ description: "Zip archive", accept: { "application/zip": [".zip"] } }],
+      });
+    } catch (err) {
+      if (err.name === "AbortError") return setStatus("Export cancelled.");
+      fileHandle = null;   // dialog not allowed here: fall back to a normal download
+    }
+  }
+
+  if (state.dirty && !(await save("in_progress"))) return;   // export what is on screen
+  setStatus(`Preparing ${format.toUpperCase()} export...`);
+  try {
+    const response = await fetch(`/api/projects/${state.project.id}/export?format=${format}`);
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({}));
+      throw new Error(detail.detail ?? response.statusText);
+    }
+    const blob = await response.blob();
+    if (fileHandle) {
+      const writable = await fileHandle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+    } else {
+      downloadBlob(blob, fileName);
+    }
+    const done = state.images.filter((img) => img.status === "done").length;
+    const where = fileHandle ? `saved as ${fileHandle.name}` : `downloaded as ${fileName} (see your Downloads folder)`;
+    setStatus(`Exported ${done} finished image(s), ${where}.`);
+    logEvent("exported", { format, images: done });
+  } catch (err) {
+    setStatus(`Export failed: ${err.message}`, true);
+  }
+}
+
+// Fallback for browsers without a "Save as" dialog: a temporary link with the
+// download attribute. Some browsers ignore clicks on links that are not on the page,
+// so it is added to the page, clicked, and removed again.
+function downloadBlob(blob, fileName) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = fileName;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);   // free the memory once the download started
+}
+
 async function saveAndNext() {
   if (await save("done")) await openImage(Math.min(state.index + 1, state.images.length - 1));
 }
@@ -402,6 +463,8 @@ $("mode-select").onchange = (e) => {
   updateAiControls();
 };
 $("suggest").onclick = suggest;
+$("export").onclick = exportProject;
+$("export-format").onchange = (e) => e.target.blur();
 $("accept-all").onclick = () => canvas.acceptAllVisible();
 $("min-score").oninput = (e) => {
   const value = Number(e.target.value);
