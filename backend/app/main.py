@@ -18,7 +18,7 @@ from starlette.background import BackgroundTask
 
 from app import db, export, storage
 from app.autolabel import AutoLabelJob
-from app.models.owlv2 import DEFAULT_PROMPTS, Owlv2Detector
+from app.models.owlv2 import Owlv2Detector, prompts_for_classes
 from app.schemas import AnnotationsSave, AutoLabelRequest, EventIn, ProjectCreate, ProposalRequest
 
 BOX_TOLERANCE_PX = 1.0
@@ -181,16 +181,26 @@ def log_event(body: EventIn) -> dict:
 
 def prompts_for_project(classes: list[str], custom: dict[str, str | None] | None) -> dict[str, str | None]:
     """Pick the prompts to send to the model for a project's classes."""
-    if custom is not None:
-        unknown = {c for c in custom.values() if c is not None and c not in classes}
-        if unknown:
-            raise HTTPException(422, f"Prompts point to classes not in this project: {sorted(unknown)}")
-        prompts = custom
-    else:
-        prompts = {text: c for text, c in DEFAULT_PROMPTS.items() if c is None or c in classes}
-    if not any(c is not None for c in prompts.values()):
-        raise HTTPException(422, "No prompts match this project's classes. Send custom prompts.")
-    return prompts
+    if custom is None:
+        return prompts_for_classes(classes)[0]
+    unknown = {c for c in custom.values() if c is not None and c not in classes}
+    if unknown:
+        raise HTTPException(422, f"Prompts point to classes not in this project: {sorted(unknown)}")
+    if not any(c is not None for c in custom.values()):
+        raise HTTPException(422, "Custom prompts need at least one prompt for a project class")
+    return custom
+
+
+@app.get("/api/projects/{project_id}/ai-config")
+def ai_config(project_id: int) -> dict:
+    """The prompt and score threshold used for each class, so the page can show them."""
+    project = require_project(project_id)
+    prompts, thresholds = prompts_for_classes(project["classes"])
+    return {
+        "class_thresholds": thresholds,
+        "prompts": {c: [text for text, target in prompts.items() if target == c] for c in project["classes"]},
+        "distractors": [text for text, target in prompts.items() if target is None],
+    }
 
 
 @app.post("/api/images/{image_id}/proposals")

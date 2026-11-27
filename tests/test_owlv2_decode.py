@@ -83,3 +83,27 @@ def test_two_prompts_for_one_class_are_merged():
     dets = decode(logits, boxes, classes, (1000, 1000), 0.2, 0.5)
 
     assert len(dets) == 1
+
+
+# ---------- prompts for a project's class names ----------
+
+from app.models.owlv2 import prompts_for_classes  # noqa: E402
+
+
+def test_known_classes_and_aliases_get_tuned_prompts_and_thresholds():
+    prompts, thresholds = prompts_for_classes(["Hard Hat", "vest", "person"])
+    assert prompts["a hard hat"] == "Hard Hat"
+    assert prompts["a high visibility safety vest"] == "vest"
+    assert thresholds == {"Hard Hat": 0.30, "vest": 0.36, "person": 0.14}
+
+
+def test_unknown_class_gets_a_prompt_from_its_name():
+    prompts, thresholds = prompts_for_classes(["ladder"])
+    assert prompts["a ladder"] == "ladder"
+    assert thresholds["ladder"] == 0.2
+    assert prompts["a sun hat"] is None   # distractors are still sent
+
+
+def test_a_class_that_matches_a_distractor_is_not_thrown_away():
+    prompts, _ = prompts_for_classes(["cap"])
+    assert prompts["a cap"] == "cap"

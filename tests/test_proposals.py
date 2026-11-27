@@ -144,12 +144,37 @@ def test_custom_prompts_must_use_project_classes(client):
     assert response.status_code == 422
 
 
-def test_project_without_matching_default_prompts_needs_custom_prompts(client):
+def test_any_class_name_gets_a_prompt(client, fake):
+    # OWLv2 is open-vocabulary: a class without a tuned prompt is asked for by its name.
     image_id = make_image(client, classes=("forklift",))
 
-    assert client.post(f"/api/images/{image_id}/proposals", json={}).status_code == 422
-    assert client.post(f"/api/images/{image_id}/proposals",
-                       json={"prompts": {"a forklift": "forklift"}}).status_code == 200
+    assert client.post(f"/api/images/{image_id}/proposals", json={}).status_code == 200
+    assert fake.calls[0]["prompts"]["a forklift"] == "forklift"
+
+
+def test_class_alias_uses_the_tuned_prompt(client, fake):
+    # The bug found by hand: a project class "vest" sent no vest prompt at all.
+    image_id = make_image(client, classes=("helmet", "Vest", "person"))
+
+    propose(client, image_id)
+
+    assert fake.calls[0]["prompts"]["a high visibility safety vest"] == "Vest"
+
+
+def test_ai_config_shows_prompts_and_thresholds(client):
+    project_id = client.post("/api/projects", json={"name": "P", "classes": ["vest", "forklift"]}).json()["id"]
+
+    config = client.get(f"/api/projects/{project_id}/ai-config").json()
+
+    assert config["prompts"] == {"vest": ["a high visibility safety vest"], "forklift": ["a forklift"]}
+    assert config["class_thresholds"] == {"vest": 0.36, "forklift": 0.2}
+    assert "a cap" in config["distractors"]
+
+
+def test_custom_prompts_need_a_real_class(client):
+    image_id = make_image(client)
+    response = client.post(f"/api/images/{image_id}/proposals", json={"prompts": {"a cap": None}})
+    assert response.status_code == 422
 
 
 def test_unfinished_image_keeps_untouched_proposals_pending(client):

@@ -42,6 +42,47 @@ CLASS_THRESHOLDS: dict[str, float] = {
 }
 
 
+DEFAULT_THRESHOLD = 0.2
+
+# Other names people give the classes above. A project class called "vest" gets the
+# tuned prompt and threshold of "safety-vest". Matching ignores upper/lower case.
+CLASS_ALIASES: dict[str, str] = {
+    "vest": "safety-vest", "safety vest": "safety-vest", "hi-vis vest": "safety-vest",
+    "high-vis vest": "safety-vest", "hi-vis": "safety-vest", "reflective vest": "safety-vest",
+    "hard hat": "helmet", "hardhat": "helmet", "safety helmet": "helmet",
+    "glove": "gloves", "work gloves": "gloves",
+    "goggles": "glasses", "safety glasses": "glasses", "eyewear": "glasses",
+    "human": "person", "worker": "person", "people": "person",
+}
+
+
+def prompts_for_classes(classes: list[str]) -> tuple[dict[str, str | None], dict[str, float]]:
+    """Prompts and score thresholds for a project's own class names.
+
+    Known classes (or their aliases) get the prompts tuned in notes/failure_cases.md.
+    Any other class gets a prompt made from its name: OWLv2 is open-vocabulary,
+    so "forklift" becomes "a forklift" and still works, just without tuning.
+    Returns (prompt text -> project class or None for a distractor, class -> threshold).
+    """
+    known = {c for c in DEFAULT_PROMPTS.values() if c is not None}
+    # Distractors first, so a project class with the same prompt text replaces one
+    # (a project that labels caps must not have "a cap" thrown away).
+    prompts = {text: None for text, c in DEFAULT_PROMPTS.items() if c is None}
+    thresholds = {}
+    for name in classes:
+        key = name.strip().lower()
+        canonical = key if key in known else CLASS_ALIASES.get(key)
+        if canonical:
+            for text, c in DEFAULT_PROMPTS.items():
+                if c == canonical:
+                    prompts[text] = name
+            thresholds[name] = CLASS_THRESHOLDS.get(canonical, DEFAULT_THRESHOLD)
+        else:
+            prompts[f"a {key}"] = name
+            thresholds[name] = DEFAULT_THRESHOLD
+    return prompts, thresholds
+
+
 @dataclass
 class Detection:
     class_name: str

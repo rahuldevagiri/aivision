@@ -29,6 +29,7 @@ export class AnnotationCanvas {
     this.classThresholds = {};  // ...or, when usePerClass is on, below their class's threshold
     this.usePerClass = true;
     this.knownProposalIds = new Set();   // every proposal shown on this image, decided or not
+    this.tickedIds = new Set();          // proposals ticked in the list: "keep these"
     this.currentClass = null;
     this.view = { scale: 1, x: 0, y: 0 };
     this.action = null;         // what the mouse is doing right now
@@ -47,6 +48,7 @@ export class AnnotationCanvas {
     this.boxes = boxes.map((b) => ({ ...b }));
     this.proposals = proposals.map((p) => ({ ...p }));
     this.knownProposalIds = new Set(proposals.map((p) => p.id));
+    this.tickedIds = new Set(proposals.map((p) => p.id));   // all ticked to start with
     this.selectedProposal = -1;
     this.history = [];
     this.select(-1);
@@ -119,6 +121,7 @@ export class AnnotationCanvas {
   setProposals(proposals) {
     this.proposals = proposals.map((p) => ({ ...p }));
     this.knownProposalIds = new Set(proposals.map((p) => p.id));
+    this.tickedIds = new Set(proposals.map((p) => p.id));
     // Old undo steps may point to proposals the server has just replaced, so start fresh.
     this.history = [];
     this.selectProposal(this.nextVisibleProposal(0));
@@ -203,9 +206,52 @@ export class AnnotationCanvas {
     this.onChange("proposal_rejected", { proposal_id: p.id, class_name: p.class_name, score: p.score });
   }
 
+  // ---------- ticking: choose several proposals, then accept or reject them together ----------
+
+  isTicked(p) {
+    return this.tickedIds.has(p.id);
+  }
+
+  tickedVisible() {
+    return this.visibleProposals().filter((p) => this.isTicked(p));
+  }
+
+  toggleTick(index = this.selectedProposal) {
+    const p = this.proposals[index];
+    if (!p) return;
+    if (this.tickedIds.has(p.id)) this.tickedIds.delete(p.id);
+    else this.tickedIds.add(p.id);
+    this.onSelect(-1);   // lets the page redraw its list
+    this.draw();
+  }
+
+  setAllTicked(on) {
+    for (const p of this.visibleProposals()) {
+      if (on) this.tickedIds.add(p.id);
+      else this.tickedIds.delete(p.id);
+    }
+    this.onSelect(-1);
+    this.draw();
+  }
+
+  acceptTicked(kind = "proposals_accepted_selected") {
+    return this.acceptAllVisible(kind, (p) => this.isTicked(p));
+  }
+
+  rejectTicked() {
+    const rejected = this.tickedVisible();
+    if (rejected.length === 0) return 0;
+    this.saveHistory();
+    this.proposals = this.proposals.filter((p) => !rejected.includes(p));
+    this.selectProposal(-1);
+    this.onChange("proposals_rejected_selected", { count: rejected.length });
+    return rejected.length;
+  }
+
   // Returns how many were accepted. kind names the event: a button press, or approval on review.
-  acceptAllVisible(kind = "proposals_accepted_all") {
-    const accepted = this.visibleProposals();
+  // which() narrows the visible proposals, e.g. to the ticked ones.
+  acceptAllVisible(kind = "proposals_accepted_all", which = () => true) {
+    const accepted = this.visibleProposals().filter(which);
     if (accepted.length === 0) return 0;
     this.saveHistory();
     this.proposals = this.proposals.filter((p) => !accepted.includes(p));
@@ -345,7 +391,8 @@ export class AnnotationCanvas {
 
     // Anywhere else: wait and see. A click selects; a drag draws a new box.
     // This lets you draw a helmet box inside an existing person box.
-    this.action = { type: "pending", hit, startScreen: screen, start: this.clampToImage(start) };
+    this.action = { type: "pending", hit, startScreen: screen, start: this.clampToImage(start),
+                    ctrl: event.ctrlKey || event.metaKey };
   }
 
   onMouseMove(event) {
@@ -393,7 +440,8 @@ export class AnnotationCanvas {
 
     if (a.type === "pending") {
       // It was a click: select the box or proposal under it, or nothing.
-      if (a.hit.kind === "proposal") this.selectProposal(a.hit.index);
+      if (a.hit.kind === "proposal" && a.ctrl) this.toggleTick(a.hit.index);   // Ctrl+click ticks
+      else if (a.hit.kind === "proposal") this.selectProposal(a.hit.index);
       else this.select(a.hit.index);
     } else if (a.type === "draw") {
       const rect = rectFromPoints(a.start, a.end);
@@ -529,6 +577,8 @@ export class AnnotationCanvas {
   drawProposal(p, isSelected) {
     const ctx = this.ctx;
     const color = this.colorFor(p.class_name);
+    // Unticked proposals fade out: they will be dropped when the image is finished.
+    ctx.globalAlpha = this.isTicked(p) || isSelected ? 1 : 0.35;
     const topLeft = this.toScreen({ x: p.x, y: p.y });
     const w = p.w * this.view.scale;
     const h = p.h * this.view.scale;
@@ -551,6 +601,7 @@ export class AnnotationCanvas {
     ctx.fillRect(topLeft.x, labelY, textWidth, 18);
     ctx.fillStyle = "#fff";
     ctx.fillText(label, topLeft.x + 4, labelY + 13);
+    ctx.globalAlpha = 1;
   }
 }
 

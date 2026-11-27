@@ -67,7 +67,15 @@
           Min confidence <output id="min-score-value">0.20</output>
           <input id="min-score" type="range" min="0.05" max="0.9" step="0.05" value="0.2" disabled>
         </label>
-        <button id="accept-all" title="Accept every suggestion shown (Shift+A)">Accept all shown</button>
+      </div>
+      <div class="selection-bar">
+        <label class="small check" title="Tick or untick every suggestion shown">
+          <input id="select-all" type="checkbox"> Select all
+        </label>
+        <div class="buttons">
+          <button id="accept-selected" title="Accept the ticked suggestions">Accept selected</button>
+          <button id="reject-selected" title="Reject the ticked suggestions">Reject selected</button>
+        </div>
       </div>
       <ul id="proposal-list" class="list"></ul>
 
@@ -82,7 +90,8 @@
         <p><b>Wheel</b> zoom · <b>Space/right drag</b> pan · <b>F</b> fit</p>
         <p><b>Enter</b> save &amp; next · <b>Ctrl+S</b> save · <b>← →</b> switch image</p>
         <p><b>S</b> AI suggest · <b>Tab</b> next suggestion · <b>A</b> accept · <b>X/Del</b> reject · <b>Shift+A</b> accept all · <b>Double-click</b> accept</p>
-        <p><b>Review</b>: reject (X) or fix the wrong suggestions, then <b>Enter</b> approves the rest</p>
+        <p><b>Tick boxes</b> choose suggestions (all ticked at first) · <b>T</b> or <b>Ctrl+click</b> tick one</p>
+        <p><b>Review</b>: untick or reject (X) the wrong ones, then <b>Enter</b> accepts the ticked ones</p>
       </details>
     </aside>
   </main>

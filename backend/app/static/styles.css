@@ -90,6 +90,12 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; margin: 
 .dot.review { background: var(--review); }
 .ai-controls label.check { flex-direction: row; align-items: center; gap: 6px; }
 input[type="range"]:disabled { opacity: .4; }
+.selection-bar { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.selection-bar .check { display: flex; align-items: center; gap: 6px; }
+.selection-bar .buttons { display: flex; gap: 4px; }
+.selection-bar .buttons button { flex: 1; padding: 5px 4px; }
+.list li input[type="checkbox"] { margin: 0; flex: none; }
+.list li.unticked .label, .list li.unticked .score { opacity: .45; }
 
 .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 

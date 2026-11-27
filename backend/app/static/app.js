@@ -20,6 +20,7 @@ const state = {
   mode: "manual",     // "manual" or "assisted", recorded with every event
   suggesting: false,  // true while waiting for the model
   autoLabelling: false, // true while a background auto-label job runs
+  aiConfig: null,     // prompts and thresholds for the open project's classes
   modelReady: false,  // has the server finished loading the model?
 };
 
@@ -103,7 +104,7 @@ async function openProject(projectId) {
   state.project = state.projects.find((p) => p.id === projectId);
   state.index = -1;
   renderClasses();
-  renderThresholdHint();
+  loadAiConfig();
   setCurrentClass(state.project.classes[0]);
   await loadImages();
   if (state.images.length > 0) await openImage(firstUnfinished());
@@ -227,9 +228,6 @@ async function refreshModelStatus() {
   try {
     const s = await api("GET", "/api/models/status");
     state.modelReady = s.loaded;
-    canvas.classThresholds = s.class_thresholds ?? {};
-    renderThresholdHint();
-    renderProposalList();
     $("model-status").textContent = s.loaded
       ? `Model: ${s.name}, ready on ${s.device}`
       : `Model: ${s.name}, not loaded yet`;
@@ -244,12 +242,20 @@ function updateAiControls() {
   $("suggest").textContent = state.suggesting ? "Thinking..." : "AI suggest";
   $("suggest").title = assisted ? "Ask the model for boxes on this image (S)"
                                 : "Switch Mode to AI-assisted to use suggestions";
-  $("accept-all").disabled = !assisted || canvas.visibleProposals().length === 0;
-  // In review, Enter approves every suggestion still shown, so the button says so.
-  const approving = assisted && canvas.visibleProposals().length > 0;
-  $("save-next").textContent = approving ? "Approve & next" : "Save & next";
+  const shown = canvas.visibleProposals().length;
+  const ticked = canvas.tickedVisible().length;
+  $("select-all").disabled = !assisted || shown === 0;
+  $("select-all").checked = shown > 0 && ticked === shown;
+  $("select-all").indeterminate = ticked > 0 && ticked < shown;   // some, not all
+  $("accept-selected").disabled = !assisted || ticked === 0;
+  $("reject-selected").disabled = !assisted || ticked === 0;
+  $("accept-selected").textContent = ticked ? `Accept selected (${ticked})` : "Accept selected";
+  $("reject-selected").textContent = ticked ? `Reject selected (${ticked})` : "Reject selected";
+  // In review, Enter accepts the ticked suggestions, so the button says how many.
+  const approving = assisted && ticked > 0;
+  $("save-next").textContent = approving ? `Accept ${ticked} & next` : "Save & next";
   $("save-next").title = approving
-    ? "Accept every suggestion still shown, save, and open the next image (Enter)"
+    ? "Accept the ticked suggestions, drop the unticked ones, save, and open the next image (Enter)"
     : "Save and open next image (Enter)";
   const newCount = state.images.filter((img) => img.status === "new" && img.annotation_count === 0).length;
   $("auto-label").disabled = !assisted || state.autoLabelling || newCount === 0;
@@ -259,6 +265,26 @@ function updateAiControls() {
 function renderThresholdHint() {
   const parts = (state.project?.classes ?? []).map((c) => `${c} ${canvas.thresholdFor(c).toFixed(2)}`);
   $("threshold-hint").textContent = canvas.usePerClass ? parts.join(" · ") : "";
+  // Hovering the thresholds shows exactly what the model is asked for each class.
+  const config = state.aiConfig;
+  $("threshold-hint").title = config
+    ? Object.entries(config.prompts).map(([c, texts]) => `${c}: "${texts.join('", "')}"`).join("\n") +
+      `\nignored look-alikes: "${config.distractors.join('", "')}"`
+    : "";
+}
+
+// Prompts and thresholds depend on the project's class names, so ask the server per project.
+async function loadAiConfig() {
+  try {
+    state.aiConfig = await api("GET", `/api/projects/${state.project.id}/ai-config`);
+    canvas.classThresholds = state.aiConfig.class_thresholds;
+  } catch {
+    state.aiConfig = null;
+    canvas.classThresholds = {};
+  }
+  canvas.afterVisibilityChange();
+  renderThresholdHint();
+  renderProposalList();
 }
 
 // ---------- auto-label ----------
@@ -309,18 +335,23 @@ function renderProposalList() {
   list.innerHTML = "";
   canvas.proposals.forEach((p, i) => {
     if (!canvas.isVisible(i)) return;
+    const ticked = canvas.isTicked(p);
     const li = document.createElement("li");
-    li.className = i === canvas.selectedProposal ? "active" : "";
-    li.innerHTML = `<span class="swatch dashed" style="border-color:${colorFor(p.class_name)}"></span>
+    li.className = (i === canvas.selectedProposal ? "active " : "") + (ticked ? "" : "unticked");
+    li.innerHTML = `<input type="checkbox" title="Tick to keep (T)" ${ticked ? "checked" : ""}>
+                    <span class="swatch dashed" style="border-color:${colorFor(p.class_name)}"></span>
                     <span class="label"></span>
                     <span class="score">${Math.round(p.score * 100)}%</span>`;
     li.querySelector(".label").textContent = p.class_name;
+    const box = li.querySelector("input");
+    box.onclick = (e) => e.stopPropagation();   // ticking must not also select the row
+    box.onchange = () => { canvas.toggleTick(i); box.blur(); };
     li.onclick = () => canvas.selectProposal(i);
     list.appendChild(li);
   });
   const shown = canvas.visibleProposals().length;
   const total = canvas.proposals.length;
-  $("proposal-count").textContent = total ? `${shown} of ${total}` : "";
+  $("proposal-count").textContent = total ? `${canvas.tickedVisible().length} ticked, ${shown} of ${total} shown` : "";
   updateAiControls();
 }
 
@@ -331,7 +362,7 @@ async function save(status = "done") {
   // still shown is approved. The reviewer only has to reject or fix the wrong ones.
   // Hidden (low-confidence) suggestions are not approved; the server rejects them.
   let approved = 0;
-  if (status === "done" && state.mode === "assisted") approved = canvas.acceptAllVisible("review_approved");
+  if (status === "done" && state.mode === "assisted") approved = canvas.acceptTicked("review_approved");
   const boxes = canvas.getBoxes().map((b) => ({
     class_name: b.class_name, x: b.x, y: b.y, w: b.w, h: b.h,
     polygon: b.polygon ?? null, origin: b.origin ?? "manual", proposal_id: b.proposal_id ?? null,
@@ -503,6 +534,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key.toLowerCase() === "a" && e.shiftKey) { if (state.mode === "assisted") canvas.acceptAllVisible(); }
   else if (e.key.toLowerCase() === "a") canvas.acceptProposal();
   else if (e.key.toLowerCase() === "x") canvas.rejectProposal();
+  else if (e.key.toLowerCase() === "t") canvas.toggleTick();
   else if (e.key.toLowerCase() === "s") suggest();
   else if (e.key === "Enter") { e.preventDefault(); saveAndNext(); }
   else if (e.key === "ArrowRight") openImage(state.index + 1);
@@ -547,7 +579,9 @@ $("per-class").onchange = (e) => {
 };
 $("export").onclick = exportProject;
 $("export-format").onchange = (e) => e.target.blur();
-$("accept-all").onclick = () => canvas.acceptAllVisible();
+$("select-all").onchange = (e) => { canvas.setAllTicked(e.target.checked); e.target.blur(); };
+$("accept-selected").onclick = () => canvas.acceptTicked();
+$("reject-selected").onclick = () => canvas.rejectTicked();
 $("min-score").oninput = (e) => {
   const value = Number(e.target.value);
   $("min-score-value").textContent = value.toFixed(2);
