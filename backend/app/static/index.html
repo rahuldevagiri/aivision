@@ -59,8 +59,8 @@
         <button id="auto-label" title="Let the model label every new image in the background; you review them afterwards">Auto-label new images</button>
         <button id="suggest" class="primary" title="Ask the model for boxes on this image (S)">AI suggest</button>
         <span id="model-status" class="muted small">Model: checking...</span>
-        <label class="small check" title="Use the threshold with the best F1 per class, measured on 500 SH17 images">
-          <input id="per-class" type="checkbox" checked> Per-class thresholds
+        <label class="small check" title="Use each label's own threshold, set in Labels, Manage">
+          <input id="per-class" type="checkbox" checked> Per-label thresholds
         </label>
         <span id="threshold-hint" class="muted small"></span>
         <label class="small" title="Hide suggestions the model is less sure about">
@@ -79,7 +79,7 @@
       </div>
       <ul id="proposal-list" class="list"></ul>
 
-      <h2>Classes</h2>
+      <h2 class="with-button">Labels <button id="manage-labels" class="small-button" title="Add, rename, recolour or delete labels, and set what the AI looks for">Manage</button></h2>
       <div id="class-list" class="classes"></div>
       <h2>Boxes <span id="box-count" class="muted">0</span></h2>
       <ul id="box-list" class="list"></ul>
@@ -95,6 +95,38 @@
       </details>
     </aside>
   </main>
+
+  <dialog id="label-dialog">
+    <form method="dialog" class="dialog-head">
+      <h2>Project and labels</h2>
+      <button value="close">Close</button>
+    </form>
+    <label class="field">Project name <input id="lm-project-name" maxlength="100"></label>
+    <p class="muted small">
+      Labels are the things you mark in your images. The AI looks for each label's prompt;
+      left empty, it uses the label's name. Describe what it looks like ("a red blood cell",
+      "a handwritten signature"). Suggestions scoring below the threshold are hidden.
+    </p>
+    <table class="label-table">
+      <thead><tr><th>Key</th><th>Colour</th><th>Name</th><th>Prompts (comma-separated)</th><th>Threshold</th><th></th></tr></thead>
+      <tbody id="lm-rows"></tbody>
+    </table>
+    <div class="lm-add">
+      <input id="lm-new-name" maxlength="60" placeholder="New label name, e.g. car">
+      <button id="lm-add" class="primary">Add label</button>
+    </div>
+    <label class="field">
+      Ignore: look-alikes the AI should not report (comma-separated)
+      <input id="lm-ignore" placeholder="e.g. a toy car, a drawing of a car">
+    </label>
+    <div class="lm-actions">
+      <label class="button" title="Add labels from a label set file (.json)">
+        Import label set <input id="lm-import" type="file" accept=".json,application/json" hidden>
+      </label>
+      <button id="lm-export" title="Save this label set as a file to reuse in another project">Export label set</button>
+      <span id="lm-message" class="small"></span>
+    </div>
+  </dialog>
 
   <script type="module" src="app.js"></script>
 </body>

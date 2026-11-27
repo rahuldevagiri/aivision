@@ -126,5 +126,34 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .list .score { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .swatch.dashed { background: none; border: 2px dashed; }
 
+h2.with-button { display: flex; align-items: center; justify-content: space-between; }
+.small-button { font-size: 12px; padding: 2px 8px; text-transform: none; letter-spacing: 0; }
+
+dialog#label-dialog {
+  width: min(860px, 95vw);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 20px;
+}
+dialog::backdrop { background: rgba(0, 0, 0, .35); }
+.dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.dialog-head h2 { margin: 0; }
+.field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; font-size: 13px; }
+.field input, .lm-add input, .label-table input { font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.label-table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.label-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: normal; padding: 4px; }
+.label-table td { padding: 3px 4px; }
+.label-table td.key { color: var(--muted); width: 28px; text-align: center; }
+.label-table input.name { width: 140px; }
+.label-table input.prompts { width: 100%; min-width: 220px; }
+.label-table input.threshold { width: 72px; }
+.label-table input[type="color"] { width: 36px; height: 30px; padding: 2px; }
+.row-buttons { white-space: nowrap; }
+.row-buttons button { padding: 3px 8px; }
+.lm-add { display: flex; gap: 6px; margin: 6px 0 4px; }
+.lm-add input { flex: 1; }
+.lm-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+#lm-message.error { color: var(--error); }
+
 .help { color: var(--muted); font-size: 12px; }
 .help p { margin: 4px 0; }

@@ -14,8 +14,21 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT NOT NULL,
-    classes     TEXT NOT NULL DEFAULT '[]',
+    classes     TEXT NOT NULL DEFAULT '[]',   -- old versions only; labels now live in their own table
+    ignore_prompts TEXT NOT NULL DEFAULT '[]', -- look-alikes the model should NOT report, e.g. "a cap"
     created_at  TEXT NOT NULL
+);
+
+-- The user's own label set for a project. Nothing about labels lives in the code.
+CREATE TABLE IF NOT EXISTS labels (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    color       TEXT NOT NULL,
+    prompts     TEXT NOT NULL DEFAULT '[]',   -- text the model is asked for; empty = "a <name>"
+    threshold   REAL NOT NULL DEFAULT 0.2,    -- suggestions below this score are hidden
+    position    INTEGER NOT NULL DEFAULT 0,   -- order in the list, and the number key 1-9
+    UNIQUE (project_id, name)
 );
 
 CREATE TABLE IF NOT EXISTS images (
@@ -60,6 +73,7 @@ CREATE TABLE IF NOT EXISTS events (
     ts          TEXT NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_labels_project     ON labels(project_id);
 CREATE INDEX IF NOT EXISTS idx_images_project     ON images(project_id);
 CREATE INDEX IF NOT EXISTS idx_annotations_image  ON annotations(image_id);
 CREATE INDEX IF NOT EXISTS idx_proposals_image    ON proposals(image_id);
@@ -89,36 +103,158 @@ def get_conn():
         conn.close()
 
 
+# Default label colours, picked in order. Users can change any of them.
+PALETTE = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#42d4f4",
+           "#f032e6", "#9a6324", "#808000", "#469990", "#000075", "#ffe119"]
+
+
 def init_db() -> None:
-    """Create all tables. Safe to run many times."""
+    """Create all tables. Safe to run many times. Also upgrades databases from older versions."""
     with get_conn() as conn:
         conn.executescript(SCHEMA)
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
+        if "ignore_prompts" not in columns:
+            conn.execute("ALTER TABLE projects ADD COLUMN ignore_prompts TEXT NOT NULL DEFAULT '[]'")
+        # Older versions kept a project's classes as a JSON list in projects.classes.
+        # Turn them into label rows once; the column itself is no longer used.
+        for project in conn.execute(
+                "SELECT * FROM projects WHERE id NOT IN (SELECT project_id FROM labels)").fetchall():
+            for name in json.loads(project["classes"] or "[]"):
+                _insert_label(conn, project["id"], name)
 
 
-def create_project(name: str, classes: list[str]) -> int:
+def create_project(name: str, label_names: list[str]) -> int:
     with get_conn() as conn:
         cur = conn.execute(
-            "INSERT INTO projects (name, classes, created_at) VALUES (?, ?, ?)",
-            (name, json.dumps(classes), now()),
-        )
+            "INSERT INTO projects (name, classes, created_at) VALUES (?, '[]', ?)", (name, now()))
+        for label_name in label_names:
+            _insert_label(conn, cur.lastrowid, label_name)
         return cur.lastrowid
 
 
 def list_projects() -> list[dict]:
     with get_conn() as conn:
         rows = conn.execute("SELECT * FROM projects ORDER BY id").fetchall()
-    return [_project_to_dict(row) for row in rows]
+        return [_project_to_dict(conn, row) for row in rows]
 
 
-def _project_to_dict(row: sqlite3.Row) -> dict:
+def _project_to_dict(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
     project = dict(row)
-    project["classes"] = json.loads(project["classes"])
+    project.pop("classes")   # old column, replaced by the labels table
+    project["ignore_prompts"] = json.loads(project["ignore_prompts"])
+    project["labels"] = _labels(conn, project["id"])
+    # Label names in order: what annotations, exports and validation use.
+    project["classes"] = [label["name"] for label in project["labels"]]
     return project
+
 
 def get_project(project_id: int) -> dict | None:
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-    return _project_to_dict(row) if row else None
+        return _project_to_dict(conn, row) if row else None
+
+
+def update_project(project_id: int, name: str | None = None, ignore_prompts: list[str] | None = None) -> None:
+    with get_conn() as conn:
+        if name is not None:
+            conn.execute("UPDATE projects SET name = ? WHERE id = ?", (name, project_id))
+        if ignore_prompts is not None:
+            conn.execute("UPDATE projects SET ignore_prompts = ? WHERE id = ?",
+                         (json.dumps(ignore_prompts), project_id))
+
+
+# ---------- labels ----------
+
+def _labels(conn: sqlite3.Connection, project_id: int) -> list[dict]:
+    rows = conn.execute("SELECT * FROM labels WHERE project_id = ? ORDER BY position, id", (project_id,))
+    labels = []
+    for row in rows:
+        label = dict(row)
+        label["prompts"] = json.loads(label["prompts"])
+        labels.append(label)
+    return labels
+
+
+def _insert_label(conn: sqlite3.Connection, project_id: int, name: str, color: str | None = None,
+                  prompts: list[str] = (), threshold: float = 0.2) -> int:
+    count = conn.execute("SELECT COUNT(*) FROM labels WHERE project_id = ?", (project_id,)).fetchone()[0]
+    position = conn.execute("SELECT COALESCE(MAX(position) + 1, 0) FROM labels WHERE project_id = ?",
+                            (project_id,)).fetchone()[0]
+    cur = conn.execute(
+        "INSERT INTO labels (project_id, name, color, prompts, threshold, position) VALUES (?, ?, ?, ?, ?, ?)",
+        (project_id, name, color or PALETTE[count % len(PALETTE)], json.dumps(list(prompts)), threshold, position))
+    return cur.lastrowid
+
+
+def list_labels(project_id: int) -> list[dict]:
+    with get_conn() as conn:
+        return _labels(conn, project_id)
+
+
+def get_label(label_id: int) -> dict | None:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM labels WHERE id = ?", (label_id,)).fetchone()
+    if row is None:
+        return None
+    label = dict(row)
+    label["prompts"] = json.loads(label["prompts"])
+    return label
+
+
+def add_label(project_id: int, name: str, color: str | None = None,
+              prompts: list[str] = (), threshold: float = 0.2) -> int:
+    with get_conn() as conn:
+        return _insert_label(conn, project_id, name, color, prompts, threshold)
+
+
+def update_label(label_id: int, **changes) -> None:
+    """Change any of name, color, prompts, threshold.
+
+    Boxes and suggestions store the label's name, so a rename updates them too,
+    in the same transaction: no box is ever left pointing to a name that no longer exists.
+    """
+    with get_conn() as conn:
+        old = conn.execute("SELECT * FROM labels WHERE id = ?", (label_id,)).fetchone()
+        for column in ("name", "color", "threshold"):
+            if changes.get(column) is not None:
+                conn.execute(f"UPDATE labels SET {column} = ? WHERE id = ?", (changes[column], label_id))
+        if changes.get("prompts") is not None:
+            conn.execute("UPDATE labels SET prompts = ? WHERE id = ?", (json.dumps(changes["prompts"]), label_id))
+        new_name = changes.get("name")
+        if new_name is not None and new_name != old["name"]:
+            for table in ("annotations", "proposals"):
+                conn.execute(
+                    f"UPDATE {table} SET class_name = ? WHERE class_name = ? AND image_id IN "
+                    "(SELECT id FROM images WHERE project_id = ?)", (new_name, old["name"], old["project_id"]))
+
+
+def count_label_usage(label: dict) -> int:
+    """How many boxes use this label."""
+    with get_conn() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) FROM annotations WHERE class_name = ? AND image_id IN "
+            "(SELECT id FROM images WHERE project_id = ?)", (label["name"], label["project_id"])).fetchone()[0]
+
+
+def delete_label(label: dict) -> int:
+    """Delete a label together with its boxes and suggestions. Returns the number of boxes removed."""
+    with get_conn() as conn:
+        removed = 0
+        for table in ("annotations", "proposals"):
+            cur = conn.execute(
+                f"DELETE FROM {table} WHERE class_name = ? AND image_id IN "
+                "(SELECT id FROM images WHERE project_id = ?)", (label["name"], label["project_id"]))
+            if table == "annotations":
+                removed = cur.rowcount
+        conn.execute("DELETE FROM labels WHERE id = ?", (label["id"],))
+        return removed
+
+
+def reorder_labels(project_id: int, label_ids: list[int]) -> None:
+    with get_conn() as conn:
+        for position, label_id in enumerate(label_ids):
+            conn.execute("UPDATE labels SET position = ? WHERE id = ? AND project_id = ?",
+                         (position, label_id, project_id))
 
 
 # ---------- images ----------

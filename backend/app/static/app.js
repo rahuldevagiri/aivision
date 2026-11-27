@@ -1,13 +1,10 @@
 // Page logic: talks to the API, fills the side panels and handles the keyboard.
 // The drawing itself lives in canvas.js.
 import { AnnotationCanvas } from "./canvas.js";
+import { LabelManager } from "./labels.js";
 
-const COLORS = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4",
-                "#42d4f4", "#f032e6", "#9a6324", "#808000"];
-
-// The model is asked for everything above this score. The slider then hides
-// the weaker ones in the browser, so moving it needs no new model run.
-// 0.05 because the best threshold for "head" was 0.06 in the evaluation.
+// The model is asked for everything above this score. Each label's own threshold
+// (or the slider) then hides the weaker ones in the browser, with no new model run.
 const SUGGEST_THRESHOLD = 0.05;
 
 const state = {
@@ -38,8 +35,11 @@ async function api(method, url, body) {
   }
   const response = await fetch(url, options);
   if (!response.ok) {
-    const detail = await response.json().catch(() => ({}));
-    throw new Error(typeof detail.detail === "string" ? detail.detail : response.statusText);
+    const body = await response.json().catch(() => ({}));
+    // FastAPI sends a sentence for our own errors and a list for invalid input.
+    const detail = typeof body.detail === "string" ? body.detail
+      : Array.isArray(body.detail) ? body.detail.map((d) => d.msg).join("; ") : response.statusText;
+    throw new Error(detail);
   }
   return response.json();
 }
@@ -61,8 +61,8 @@ function setStatus(message, isError = false) {
 }
 
 function colorFor(className) {
-  const i = state.project ? state.project.classes.indexOf(className) : -1;
-  return COLORS[(i < 0 ? 0 : i) % COLORS.length];
+  const label = state.project?.labels.find((l) => l.name === className);
+  return label ? label.color : "#888888";
 }
 
 // ---------- canvas ----------
@@ -101,28 +101,59 @@ async function loadProjects(selectId) {
 }
 
 async function openProject(projectId) {
+  if (state.dirty) await save("in_progress");   // never lose work when switching projects
   state.project = state.projects.find((p) => p.id === projectId);
   state.index = -1;
+  state.dirty = false;
+  canvas.clear();   // until an image of this project opens, show nothing from the last one
+  renderBoxList();
+  renderProposalList();
   renderClasses();
   loadAiConfig();
   setCurrentClass(state.project.classes[0]);
   await loadImages();
-  if (state.images.length > 0) await openImage(firstUnfinished());
+  if (state.project.labels.length === 0) setStatus("Add labels with Labels > Manage to start.");
+  else if (state.images.length > 0) await openImage(firstUnfinished());
   else setStatus("Upload images to start labelling.");
 }
 
 async function createProject() {
   const name = prompt("Project name:");
   if (!name) return;
-  const classText = prompt("Classes, separated by commas:", "helmet, vest, person");
-  if (!classText) return;
-  const classes = classText.split(",").map((c) => c.trim()).filter(Boolean);
+  // Labels are optional here: they can be added, renamed and removed any time.
+  const labelText = prompt("First labels, separated by commas (optional, you can change them later):", "");
+  if (labelText === null) return;
+  const classes = labelText.split(",").map((c) => c.trim()).filter(Boolean);
   try {
     const project = await api("POST", "/api/projects", { name, classes });
     await loadProjects(project.id);
+    if (classes.length === 0) labelManager.open(project.id);
   } catch (err) {
     setStatus(`Could not create project: ${err.message}`, true);
   }
+}
+
+// After labels changed: reload the project, keep the open image, and show its
+// boxes again (a renamed label renames its boxes on the server).
+async function refreshProject() {
+  if (state.dirty) await save("in_progress");
+  state.projects = await api("GET", "/api/projects");
+  state.project = state.projects.find((p) => p.id === state.project.id);
+  $("project-select").selectedOptions[0].text = state.project.name;
+  renderClasses();
+  await loadAiConfig();
+  if (!state.project.classes.includes(canvas.currentClass)) setCurrentClass(state.project.classes[0]);
+  else highlightClass(canvas.currentClass);
+  if (state.index >= 0) await openImage(state.index);
+  else if (state.images.length > 0) await openImage(firstUnfinished());
+}
+
+const labelManager = new LabelManager($("label-dialog"), { api, onChanged: refreshProject });
+
+async function manageLabels() {
+  if (!state.project) return;
+  if (state.dirty) await save("in_progress");   // a rename must not meet unsaved boxes
+  labelManager.open(state.project.id);
 }
 
 // ---------- images ----------
@@ -523,7 +554,7 @@ function renderBoxList() {
 // ---------- keyboard ----------
 
 document.addEventListener("keydown", (e) => {
-  if (e.target.matches("input, select, textarea")) return;
+  if (e.target.matches("input, select, textarea") || $("label-dialog").open) return;
   const ctrl = e.ctrlKey || e.metaKey;
 
   if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); save("done"); }
@@ -561,6 +592,7 @@ window.addEventListener("beforeunload", (e) => {
 
 $("project-select").onchange = (e) => openProject(Number(e.target.value));
 $("new-project").onclick = createProject;
+$("manage-labels").onclick = manageLabels;
 $("upload-input").onchange = (e) => { uploadImages(e.target.files); e.target.value = ""; };
 $("mode-select").onchange = (e) => {
   state.mode = e.target.value;

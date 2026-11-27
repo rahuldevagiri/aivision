@@ -20,7 +20,6 @@ class FakeDetector:
     name = "fake-detector"
     device = "cpu"
     loaded = True
-    class_thresholds = {"helmet": 0.3}
 
     def __init__(self):
         self.seen = []
@@ -148,7 +147,3 @@ def test_review_approve_and_reject(client):
     decisions = {p["class_name"]: p["decision"] for p in client.get(f"/api/images/{image_id}/proposals").json()}
     assert decisions == {"helmet": "accepted", "person": "rejected"}
     assert client.get(f"/api/images/{image_id}").json()["status"] == "done"
-
-
-def test_model_status_reports_class_thresholds(client):
-    assert client.get("/api/models/status").json()["class_thresholds"] == {"helmet": 0.3}

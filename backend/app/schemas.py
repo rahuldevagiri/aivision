@@ -4,19 +4,96 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 
+def clean_texts(texts: list[str]) -> list[str]:
+    """Strip spaces, drop empty entries and repeats, keep the order."""
+    cleaned = []
+    for text in texts:
+        text = text.strip()
+        if text and text.lower() not in {c.lower() for c in cleaned}:
+            cleaned.append(text)
+    return cleaned
+
+
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
-    classes: list[str] = Field(min_length=1)
+    # The first labels. Optional: labels can be added, renamed and removed later.
+    classes: list[str] = Field(default_factory=list)
 
     @field_validator("classes")
     @classmethod
     def clean_classes(cls, classes: list[str]) -> list[str]:
         cleaned = [c.strip() for c in classes]
         if any(not c for c in cleaned):
-            raise ValueError("class names must not be empty")
-        if len(set(cleaned)) != len(cleaned):
-            raise ValueError("class names must be unique")
+            raise ValueError("label names must not be empty")
+        if len({c.lower() for c in cleaned}) != len(cleaned):
+            raise ValueError("label names must be unique")
         return cleaned
+
+
+class ProjectUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    ignore_prompts: list[str] | None = None
+
+    @field_validator("ignore_prompts")
+    @classmethod
+    def clean(cls, texts: list[str] | None) -> list[str] | None:
+        return None if texts is None else clean_texts(texts)
+
+
+HEX_COLOR = r"^#[0-9a-fA-F]{6}$"
+
+
+class LabelIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    color: str | None = Field(default=None, pattern=HEX_COLOR)
+    prompts: list[str] = Field(default_factory=list)   # empty: the model is asked for "a <name>"
+    threshold: float = Field(default=0.2, gt=0, lt=1)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, name: str) -> str:
+        if not name.strip():
+            raise ValueError("label name must not be empty")
+        return name.strip()
+
+    @field_validator("prompts")
+    @classmethod
+    def clean_prompts(cls, prompts: list[str]) -> list[str]:
+        return clean_texts(prompts)
+
+
+class LabelUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    color: str | None = Field(default=None, pattern=HEX_COLOR)
+    prompts: list[str] | None = None
+    threshold: float | None = Field(default=None, gt=0, lt=1)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, name: str | None) -> str | None:
+        if name is not None and not name.strip():
+            raise ValueError("label name must not be empty")
+        return None if name is None else name.strip()
+
+    @field_validator("prompts")
+    @classmethod
+    def clean_prompts(cls, prompts: list[str] | None) -> list[str] | None:
+        return None if prompts is None else clean_texts(prompts)
+
+
+class LabelOrder(BaseModel):
+    label_ids: list[int]
+
+
+class LabelSet(BaseModel):
+    """A whole label set as a file: exported from one project, imported into another."""
+    labels: list[LabelIn]
+    ignore_prompts: list[str] = Field(default_factory=list)
+
+    @field_validator("ignore_prompts")
+    @classmethod
+    def clean(cls, texts: list[str]) -> list[str]:
+        return clean_texts(texts)
 
 
 class AnnotationIn(BaseModel):

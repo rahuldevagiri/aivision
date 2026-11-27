@@ -160,3 +160,9 @@ def test_web_page_is_served(client):
     assert "AnnotateAI" in page.text
     assert client.get("/canvas.js").status_code == 200
     assert client.get("/api/health").json() == {"status": "ok"}   # API still wins over static files
+
+
+def test_page_files_are_rechecked_by_the_browser(client):
+    # Otherwise a browser may keep running an old app.js after an update.
+    for path in ("/", "/app.js", "/labels.js"):
+        assert client.get(path).headers["cache-control"] == "no-cache"

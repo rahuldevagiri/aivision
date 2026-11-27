@@ -56,6 +56,16 @@ export class AnnotationCanvas {
     this.fitToView();
   }
 
+  // No image: for a project that has none yet.
+  clear() {
+    this.image = null;
+    this.boxes = [];
+    this.proposals = [];
+    this.knownProposalIds = new Set();
+    this.history = [];
+    this.select(-1);
+  }
+
   getBoxes() {
     return this.boxes.map((b) => ({ ...b }));
   }
@@ -313,7 +323,7 @@ export class AnnotationCanvas {
   }
 
   boxAt(screenPoint) {
-    // If boxes overlap (a helmet inside a person), pick the smallest one,
+    // If boxes overlap (a wheel inside a car), pick the smallest one,
     // because the small box is impossible to reach any other way.
     const p = this.toImage(screenPoint);
     let best = -1;
@@ -390,7 +400,7 @@ export class AnnotationCanvas {
     }
 
     // Anywhere else: wait and see. A click selects; a drag draws a new box.
-    // This lets you draw a helmet box inside an existing person box.
+    // This lets you draw a wheel box inside an existing car box.
     this.action = { type: "pending", hit, startScreen: screen, start: this.clampToImage(start),
                     ctrl: event.ctrlKey || event.metaKey };
   }

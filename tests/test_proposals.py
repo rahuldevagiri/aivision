@@ -149,26 +149,43 @@ def test_any_class_name_gets_a_prompt(client, fake):
     image_id = make_image(client, classes=("forklift",))
 
     assert client.post(f"/api/images/{image_id}/proposals", json={}).status_code == 200
-    assert fake.calls[0]["prompts"]["a forklift"] == "forklift"
+    assert fake.calls[0]["prompts"]["forklift"] == "forklift"
 
 
-def test_class_alias_uses_the_tuned_prompt(client, fake):
-    # The bug found by hand: a project class "vest" sent no vest prompt at all.
-    image_id = make_image(client, classes=("helmet", "Vest", "person"))
+def test_a_labels_own_prompt_is_used(client, fake):
+    image_id = make_image(client, classes=("helmet", "vest"))
+    project_id = client.get(f"/api/images/{image_id}").json()["project_id"]
+    vest = next(l for l in client.get(f"/api/projects/{project_id}/labels").json() if l["name"] == "vest")
+    client.patch(f"/api/labels/{vest['id']}", json={"prompts": ["a high visibility safety vest"]})
+    client.patch(f"/api/projects/{project_id}", json={"ignore_prompts": ["a red shirt"]})
 
     propose(client, image_id)
 
-    assert fake.calls[0]["prompts"]["a high visibility safety vest"] == "Vest"
+    prompts = fake.calls[0]["prompts"]
+    assert prompts == {"a red shirt": None, "helmet": "helmet", "a high visibility safety vest": "vest"}
 
 
 def test_ai_config_shows_prompts_and_thresholds(client):
     project_id = client.post("/api/projects", json={"name": "P", "classes": ["vest", "forklift"]}).json()["id"]
+    vest = client.get(f"/api/projects/{project_id}/labels").json()[0]
+    client.patch(f"/api/labels/{vest['id']}", json={"threshold": 0.36})
 
     config = client.get(f"/api/projects/{project_id}/ai-config").json()
 
-    assert config["prompts"] == {"vest": ["a high visibility safety vest"], "forklift": ["a forklift"]}
+    assert config["prompts"] == {"vest": ["vest"], "forklift": ["forklift"]}
     assert config["class_thresholds"] == {"vest": 0.36, "forklift": 0.2}
-    assert "a cap" in config["distractors"]
+    assert config["distractors"] == []
+
+
+def test_project_without_labels_cannot_ask_the_model(client):
+    project_id = client.post("/api/projects", json={"name": "Empty", "classes": []}).json()["id"]
+    buffer = BytesIO()
+    Image.new("RGB", (64, 64)).save(buffer, format="PNG")
+    image_id = client.post(f"/api/projects/{project_id}/images",
+                           files=[("files", ("a.png", buffer.getvalue(), "image/png"))]).json()["uploaded"][0]["id"]
+    response = client.post(f"/api/images/{image_id}/proposals", json={})
+    assert response.status_code == 422
+    assert "no labels" in response.json()["detail"]
 
 
 def test_custom_prompts_need_a_real_class(client):
@@ -210,5 +227,4 @@ def test_rejected_ids_must_belong_to_the_image(client):
 
 
 def test_model_status(client):
-    assert client.get("/api/models/status").json() == {
-        "name": "fake-detector", "loaded": True, "device": "cpu", "class_thresholds": {}}
+    assert client.get("/api/models/status").json() == {"name": "fake-detector", "loaded": True, "device": "cpu"}

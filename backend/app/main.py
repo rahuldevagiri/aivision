@@ -18,8 +18,11 @@ from starlette.background import BackgroundTask
 
 from app import db, export, storage
 from app.autolabel import AutoLabelJob
-from app.models.owlv2 import Owlv2Detector, prompts_for_classes
-from app.schemas import AnnotationsSave, AutoLabelRequest, EventIn, ProjectCreate, ProposalRequest
+from app.models.owlv2 import Owlv2Detector
+from app.prompts import build_prompts, default_prompt, effective_prompts
+from app.prompts import thresholds as label_thresholds
+from app.schemas import (AnnotationsSave, AutoLabelRequest, EventIn, LabelIn, LabelOrder, LabelSet,
+                         LabelUpdate, ProjectCreate, ProjectUpdate, ProposalRequest)
 
 BOX_TOLERANCE_PX = 1.0
 STATIC_DIR = Path(__file__).parent / "static"
@@ -80,6 +83,106 @@ def create_project(body: ProjectCreate) -> dict:
 @app.get("/api/projects")
 def list_projects() -> list[dict]:
     return db.list_projects()
+
+
+@app.patch("/api/projects/{project_id}")
+def update_project(project_id: int, body: ProjectUpdate) -> dict:
+    require_project(project_id)
+    db.update_project(project_id, body.name, body.ignore_prompts)
+    return db.get_project(project_id)
+
+
+# ---------- labels: each project's own, managed by the user ----------
+
+def require_label(label_id: int) -> dict:
+    label = db.get_label(label_id)
+    if label is None:
+        raise HTTPException(404, "Label not found")
+    return label
+
+
+def check_label(project: dict, name: str, prompts: list[str], label_id: int | None = None) -> None:
+    """A label's name must be unique in its project, and so must its prompts:
+    if two labels shared a prompt, the model could only ever report one of them."""
+    others = [label for label in project["labels"] if label["id"] != label_id]
+    same = [label["name"] for label in others if label["name"].lower() == name.lower()]
+    if same:
+        raise HTTPException(409, f"The project already has a label called '{same[0]}'")
+    taken = {text.lower(): label["name"] for label in others for text in effective_prompts(label)}
+    for text in prompts or [default_prompt(name)]:
+        if text.lower() in taken:
+            raise HTTPException(422, f"The prompt '{text}' is already used by label '{taken[text.lower()]}'")
+
+
+@app.get("/api/projects/{project_id}/labels")
+def list_labels(project_id: int) -> list[dict]:
+    require_project(project_id)
+    return db.list_labels(project_id)
+
+
+@app.post("/api/projects/{project_id}/labels", status_code=201)
+def add_label(project_id: int, body: LabelIn) -> dict:
+    project = require_project(project_id)
+    check_label(project, body.name, body.prompts)
+    label_id = db.add_label(project_id, body.name, body.color, body.prompts, body.threshold)
+    return db.get_label(label_id)
+
+
+@app.patch("/api/labels/{label_id}")
+def update_label(label_id: int, body: LabelUpdate) -> dict:
+    label = require_label(label_id)
+    project = require_project(label["project_id"])
+    name = body.name if body.name is not None else label["name"]
+    prompts = body.prompts if body.prompts is not None else label["prompts"]
+    check_label(project, name, prompts, label_id)
+    db.update_label(label_id, **body.model_dump())
+    return db.get_label(label_id)
+
+
+@app.delete("/api/labels/{label_id}")
+def delete_label(label_id: int, force: bool = False) -> dict:
+    """Deleting a label that boxes use needs force=true, because the boxes go with it."""
+    label = require_label(label_id)
+    used = db.count_label_usage(label)
+    if used and not force:
+        raise HTTPException(409, f"{used} box(es) use the label '{label['name']}'. "
+                                 "Deleting the label deletes them too (force=true).")
+    return {"deleted_boxes": db.delete_label(label)}
+
+
+@app.put("/api/projects/{project_id}/labels/order")
+def reorder_labels(project_id: int, body: LabelOrder) -> list[dict]:
+    project = require_project(project_id)
+    if sorted(body.label_ids) != sorted(label["id"] for label in project["labels"]):
+        raise HTTPException(422, "label_ids must list every label of the project exactly once")
+    db.reorder_labels(project_id, body.label_ids)
+    return db.list_labels(project_id)
+
+
+@app.get("/api/projects/{project_id}/label-set")
+def export_label_set(project_id: int) -> dict:
+    """The label set as a file another project can import."""
+    project = require_project(project_id)
+    return {
+        "labels": [{k: label[k] for k in ("name", "color", "prompts", "threshold")} for label in project["labels"]],
+        "ignore_prompts": project["ignore_prompts"],
+    }
+
+
+@app.post("/api/projects/{project_id}/label-set")
+def import_label_set(project_id: int, body: LabelSet) -> dict:
+    """Merge a label set into the project: labels with the same name are updated, new ones added."""
+    project = require_project(project_id)
+    existing = {label["name"].lower(): label for label in project["labels"]}
+    for new in body.labels:
+        old = existing.get(new.name.lower())
+        if old:
+            db.update_label(old["id"], color=new.color, prompts=new.prompts, threshold=new.threshold)
+        else:
+            db.add_label(project_id, new.name, new.color, new.prompts, new.threshold)
+    ignore = project["ignore_prompts"] + [t for t in body.ignore_prompts if t not in project["ignore_prompts"]]
+    db.update_project(project_id, ignore_prompts=ignore)
+    return db.get_project(project_id)
 
 
 # ---------- images ----------
@@ -179,10 +282,15 @@ def log_event(body: EventIn) -> dict:
 
 # ---------- AI proposals ----------
 
-def prompts_for_project(classes: list[str], custom: dict[str, str | None] | None) -> dict[str, str | None]:
-    """Pick the prompts to send to the model for a project's classes."""
+def prompts_for_project(project: dict, custom: dict[str, str | None] | None) -> dict[str, str | None]:
+    """Pick the prompts to send to the model: the project's labels and ignore prompts,
+    or custom prompts sent with the request."""
     if custom is None:
-        return prompts_for_classes(classes)[0]
+        prompts = build_prompts(project["labels"], project["ignore_prompts"])
+        if not any(target is not None for target in prompts.values()):
+            raise HTTPException(422, "This project has no labels yet. Add a label first.")
+        return prompts
+    classes = project["classes"]
     unknown = {c for c in custom.values() if c is not None and c not in classes}
     if unknown:
         raise HTTPException(422, f"Prompts point to classes not in this project: {sorted(unknown)}")
@@ -195,9 +303,9 @@ def prompts_for_project(classes: list[str], custom: dict[str, str | None] | None
 def ai_config(project_id: int) -> dict:
     """The prompt and score threshold used for each class, so the page can show them."""
     project = require_project(project_id)
-    prompts, thresholds = prompts_for_classes(project["classes"])
+    prompts = build_prompts(project["labels"], project["ignore_prompts"])
     return {
-        "class_thresholds": thresholds,
+        "class_thresholds": label_thresholds(project["labels"]),
         "prompts": {c: [text for text, target in prompts.items() if target == c] for c in project["classes"]},
         "distractors": [text for text, target in prompts.items() if target is None],
     }
@@ -208,7 +316,7 @@ def create_proposals(image_id: int, body: ProposalRequest,
                      model: Owlv2Detector = Depends(get_detector)) -> dict:
     image_row = require_image(image_id)
     project = require_project(image_row["project_id"])
-    prompts = prompts_for_project(project["classes"], body.prompts)
+    prompts = prompts_for_project(project, body.prompts)
 
     with Image.open(storage.image_path(image_id, image_row["file_name"])) as image:
         started = time.perf_counter()
@@ -227,8 +335,7 @@ def get_proposals(image_id: int) -> list[dict]:
 
 @app.get("/api/models/status")
 def model_status(model: Owlv2Detector = Depends(get_detector)) -> dict:
-    return {"name": model.name, "loaded": model.loaded, "device": model.device,
-            "class_thresholds": getattr(model, "class_thresholds", {})}
+    return {"name": model.name, "loaded": model.loaded, "device": model.device}
 
 
 @app.post("/api/projects/{project_id}/auto-label", status_code=202)
@@ -236,7 +343,7 @@ def start_auto_label(project_id: int, body: AutoLabelRequest,
                      model: Owlv2Detector = Depends(get_detector)) -> dict:
     """Start labelling every new, unlabelled image of the project in the background."""
     project = require_project(project_id)
-    prompts = prompts_for_project(project["classes"], None)
+    prompts = prompts_for_project(project, None)
     image_ids = [i["id"] for i in db.list_images(project_id)
                  if i["status"] == "new" and i["annotation_count"] == 0]
     if not image_ids:
@@ -285,4 +392,15 @@ def export_project(project_id: int,
 
 # Mounted last on purpose: any URL not matched by an /api route above
 # falls through to the files in static/ (index.html, app.js, canvas.js, styles.css).
-app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+class NoCacheStaticFiles(StaticFiles):
+    """Static files the browser must re-check on every load. Without this, a browser
+    can keep running an old app.js after an update. Unchanged files still cost only
+    a short "304 Not Modified" reply, thanks to the ETag header StaticFiles sends."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/", NoCacheStaticFiles(directory=STATIC_DIR, html=True), name="static")
