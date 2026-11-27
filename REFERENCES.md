@@ -22,6 +22,10 @@
 | PyTorch | Running the AI models | BSD-3-Clause |
 | Hugging Face Transformers | Loading and running OWLv2 locally | Apache 2.0 |
 | torchvision | Non-maximum suppression (`nms`) | BSD-3-Clause |
+| NumPy | IoU, precision, recall and mAP in our own metrics code | BSD-3-Clause |
+| Matplotlib | Precision-recall plots in the evaluation | PSF-based (Matplotlib License) |
+| tqdm | Progress bars in the evaluation scripts | MPL-2.0 and MIT |
+| pycocotools | Test only: checks that our mAP matches the official COCO evaluation | BSD-2-Clause |
 
 ## Models
 

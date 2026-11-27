@@ -7,3 +7,7 @@ numpy==2.4.6
 pillow==13.0.0
 pytest==9.2.0
 httpx==0.28.1
+tqdm==4.70.1
+matplotlib==3.11.2
+# Only used by tests/test_metrics.py, to check our own mAP code against the official COCO code.
+pycocotools==2.0.11

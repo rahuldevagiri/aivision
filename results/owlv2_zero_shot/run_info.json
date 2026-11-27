@@ -1,0 +1,22 @@
+{
+  "model": "google/owlv2-base-patch16-ensemble",
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "prompts": {
+    "a person": "person",
+    "a human head": "head",
+    "a hard hat": "helmet",
+    "a high visibility safety vest": "safety-vest",
+    "work gloves": "gloves",
+    "safety glasses": "glasses",
+    "a sun hat": null,
+    "a cap": null,
+    "a red shirt": null
+  },
+  "predict_threshold": 0.05,
+  "images": 500,
+  "predictions": 6757,
+  "load_seconds": 28.6,
+  "mean_seconds_per_image": 1.051,
+  "median_seconds_per_image": 1.021
+}

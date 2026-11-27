@@ -63,3 +63,42 @@ Correct boxes score near 0 for every other prompt, so the model is only confused
 2. Its confidence is not comparable across classes, so per-class thresholds are needed.
 3. Its errors on ambiguous PPE are confident errors that prompt engineering cannot fix.
    This motivates two features: human correction in the app, and fine-tuning on corrected labels.
+## Zero-shot evaluation on 500 SH17 images (step 7)
+
+Run: `python evaluation/predict_owlv2.py`, then `python evaluation/evaluate.py`.
+Full table: `results/owlv2_zero_shot/metrics.md`. Curves: `results/owlv2_zero_shot/pr_curves.png`.
+Metrics are our own code (`evaluation/metrics.py`), checked against pycocotools in `tests/test_metrics.py`.
+
+Overall: mAP@0.5 = 0.599, mAP@[.5:.95] = 0.375, mean IoU of correct boxes = 0.81.
+Speed on a GTX 1650: 1.05 s per image, 29 s to load the model.
+
+| Class | GT boxes | AP@0.5 | Precision @ 0.2 | Recall @ 0.2 | Best-F1 threshold |
+|---|---:|---:|---:|---:|---:|
+| person | 937 | 0.789 | 0.86 | 0.49 | 0.14 |
+| head | 841 | 0.369 | 0.70 | 0.06 | 0.06 |
+| helmet | 154 | 0.693 | 0.55 | 0.89 | 0.30 |
+| safety-vest | 97 | 0.689 | 0.48 | 0.86 | 0.36 |
+| gloves | 261 | 0.692 | 0.79 | 0.64 | 0.20 |
+| glasses | 135 | 0.360 | 0.34 | 0.42 | 0.18 |
+
+What the numbers show:
+
+1. **One threshold cannot fit all classes** (confirms conclusion 2 above on 500 images).
+   At 0.2 the app finds only 6% of heads, while helmets and vests come with about one
+   false box per correct one. The best thresholds range from 0.06 (head) to 0.36 (vest).
+2. **Small objects are missed.** Head recall by head width relative to image width:
+   under 2%: 0.15, 2-5%: 0.45, 5-10%: 0.58, over 10%: 0.72. OWLv2 sees the image at
+   960 x 960 in 16 px patches, so a head 2% wide is about one patch.
+3. **Helmets do not "steal" heads.** Head recall is 0.54 for heads under a helmet and
+   0.56 for bare heads, so the one-label-per-patch decoding is not the cause of case 3.
+4. **Confident look-alike errors remain** (case 1 again, now on new images): a cap and a
+   head wrap were the two highest-scoring helmet errors (0.67, 0.62), see
+   `results/owlv2_zero_shot/failure_cap_as_helmet.jpg` (red = prediction, green = SH17 labels).
+5. **Box placement is good when the class is right:** mean IoU 0.81 for correct boxes,
+   and AP drops from 0.60 to 0.41 between IoU 0.5 and 0.75.
+
+| # | Case | Class | Cause | Fix | Status |
+|---|---|---|---|---|---|
+| 6 | Small, distant heads missed | head | Below the model's patch resolution | Tiling the image, or fine-tuning | Open |
+| 7 | Cap and head wrap detected as hard hats (0.67, 0.62) | helmet | Shape and position look like a helmet | Distractor "a cap" was not enough | Open: fine-tuning |
+| 8 | Glasses: precision 0.34 | glasses | Small, often confused with eyes and face | none yet | Open: fine-tuning |
