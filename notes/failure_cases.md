@@ -311,3 +311,43 @@ held back for choosing the epoch), 30 epochs, 68 minutes on a T4. Scored on the 
 - This model has no thresholds.json (trained before it existed); measuring it on the
   test images would leak them into the app, so it starts at the default 0.5, close to
   its best-F1 values (0.48 to 0.56), and the learned thresholds tune it from reviews.
+
+## Effort study: manual vs AI-assisted labelling
+
+Protocol: `docs/effort_study.md`. Tools: `scripts/effort_study.py`. Results: `results/effort_study/`.
+One annotator, 40 SH17 validation images not used for any tuning, split into two sets with
+the same mix of easy and busy images (71 and 72 true boxes). Set A labelled by hand, set B
+with auto-label (OWLv2, plain-name label set) followed by review. Time = gaps between logged
+actions on an image, each capped at 60 s.
+
+| | Manual (A) | AI-assisted (B) |
+|---|---:|---:|
+| Seconds per image, mean | 54.3 | **22.9** |
+| Seconds per image, median | 41.9 | 12.6 |
+| Seconds per true box | 15.3 | **6.4** |
+| Actions per image | 7.5 | **2.1** |
+| Final boxes that came from the AI | 0% | 79.5% |
+| Precision / recall vs SH17 labels | 0.69 / 0.80 | 0.81 / 0.88 |
+| F1 vs SH17 labels | 0.74 | **0.84** |
+| Mean IoU of correct boxes | 0.806 | 0.829 |
+
+- **AI-assisted labelling took 42% of the manual time** (95% bootstrap interval 22% to 74%),
+  with 72% fewer actions per image, and quality went up rather than down (F1 0.84 vs 0.74).
+- **Order effect checked:** the protocol asked for alternating blocks, but set A was labelled
+  completely before set B. The practice effect within set A was nil (54.5 s per image for
+  images 01-10, 54.0 s for 11-20), and against only the practised second half of A the
+  saving is the same (42%, interval 21% to 83%). Within set B the time fell from 28.2 to
+  17.5 s per image: learning the review workflow.
+- The manual set has lower precision partly because the annotator drew more boxes (83)
+  than SH17 has (71); some of those may be objects SH17 itself left out, so the quality
+  numbers measure agreement with SH17 rather than absolute correctness.
+- 60 suggestions were accepted and 2 edited; most of the 1772 "rejected" ones were never
+  shown (below the label's threshold; the app stores everything above 0.01).
+- 4 events in set B were logged in Manual mode: image openings only, while switching
+  project before switching mode. No edits; the times are unaffected.
+- Limits: one annotator, 20 images per set, one domain. The interval is wide because of
+  that; the direction is clear.
+- The one slow image in set B (B01, 132.7 s, the outlier in `time_per_image.png`) carries
+  the one-time cost of the workflow: waiting for the auto-label run (about 35 s) and
+  getting started; it needed no edits. It stays in the result, since that wait is real;
+  without it set B averages 17.1 s per image, so 22.9 s is the conservative figure.

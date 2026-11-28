@@ -1,0 +1,70 @@
+{
+  "A": {
+    "mode": "manual",
+    "images_done": 20,
+    "images_total": 20,
+    "seconds_total": 1085.9,
+    "seconds_per_image_mean": 54.3,
+    "seconds_per_image_median": 41.9,
+    "actions_per_image_mean": 7.5,
+    "seconds_per_true_box": 15.29,
+    "share_of_boxes_from_ai": 0.0,
+    "ai_suggestions_by_decision": {},
+    "events_logged_in_other_mode": 0,
+    "quality_vs_sh17": {
+      "boxes_final": 83,
+      "boxes_truth": 71,
+      "correct": 57,
+      "precision": 0.687,
+      "recall": 0.803,
+      "f1": 0.74,
+      "mean_iou": 0.806
+    }
+  },
+  "B": {
+    "mode": "assisted",
+    "images_done": 20,
+    "images_total": 20,
+    "seconds_total": 457.1,
+    "seconds_per_image_mean": 22.9,
+    "seconds_per_image_median": 12.6,
+    "actions_per_image_mean": 2.1,
+    "seconds_per_true_box": 6.35,
+    "share_of_boxes_from_ai": 0.795,
+    "ai_suggestions_by_decision": {
+      "accepted": 60,
+      "edited": 2,
+      "rejected": 1772
+    },
+    "events_logged_in_other_mode": 4,
+    "quality_vs_sh17": {
+      "boxes_final": 78,
+      "boxes_truth": 72,
+      "correct": 63,
+      "precision": 0.808,
+      "recall": 0.875,
+      "f1": 0.84,
+      "mean_iou": 0.829
+    }
+  },
+  "assisted_time_as_share_of_manual": {
+    "mean": 0.421,
+    "ci95": [
+      0.224,
+      0.744
+    ]
+  },
+  "practice": {
+    "A1_seconds_mean": 54.5,
+    "A2_seconds_mean": 54.0,
+    "B1_seconds_mean": 28.2,
+    "B2_seconds_mean": 17.5
+  },
+  "assisted_vs_practised_manual": {
+    "mean": 0.423,
+    "ci95": [
+      0.211,
+      0.828
+    ]
+  }
+}

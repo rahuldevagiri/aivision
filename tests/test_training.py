@@ -138,13 +138,18 @@ def test_train_then_predict_end_to_end(dataset_folder, tmp_path):
     import sys
     from pathlib import Path
 
+    import os
+
     root = Path(__file__).resolve().parents[1]
+    # On the CPU: the test must not depend on free GPU memory (a running app may hold most of it).
+    cpu_only = {**os.environ, "CUDA_VISIBLE_DEVICES": "-1"}   # "-1", not "": Windows ignores an empty value
     tiny_rtdetr(tmp_path / "tiny")
     run = tmp_path / "run"
-    subprocess.run([sys.executable, str(root / "training/train.py"), "--train", str(dataset_folder),
-                    "--val", str(dataset_folder), "--out", str(run), "--model", str(tmp_path / "tiny"),
-                    "--epochs", "2", "--batch", "2", "--workers", "0", "--warmup-steps", "1"],
-                   check=True, capture_output=True, text=True)
+    result = subprocess.run([sys.executable, str(root / "training/train.py"), "--train", str(dataset_folder),
+                             "--val", str(dataset_folder), "--out", str(run), "--model", str(tmp_path / "tiny"),
+                             "--epochs", "2", "--batch", "2", "--workers", "0", "--warmup-steps", "1"],
+                            capture_output=True, text=True, env=cpu_only)
+    assert result.returncode == 0, result.stderr[-3000:]   # show the script's own error, not just "exit 1"
 
     history = json.loads((run / "history.json").read_text())
     assert [h["epoch"] for h in history] == [1, 2]
@@ -155,8 +160,10 @@ def test_train_then_predict_end_to_end(dataset_folder, tmp_path):
     assert set(thresholds) <= {"dog", "cat"} and all(0 < t < 1 for t in thresholds.values())
 
     out = tmp_path / "pred"
-    subprocess.run([sys.executable, str(root / "training/predict.py"), "--model", str(run / "best"),
-                    "--dataset", str(dataset_folder), "--out", str(out)], check=True, capture_output=True, text=True)
+    result = subprocess.run([sys.executable, str(root / "training/predict.py"), "--model", str(run / "best"),
+                             "--dataset", str(dataset_folder), "--out", str(out)],
+                            capture_output=True, text=True, env=cpu_only)
+    assert result.returncode == 0, result.stderr[-3000:]
     predictions = json.loads((out / "predictions.json").read_text())
     assert {p["category_id"] for p in predictions} <= {3, 7}       # the dataset's own category ids
     assert all(0 <= p["score"] <= 1 and p["bbox"][2] >= 1 for p in predictions)

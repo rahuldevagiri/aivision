@@ -228,6 +228,19 @@ def analyse(args) -> None:
         summary["assisted_time_as_share_of_manual"] = {
             "mean": round(float(np.mean(b_times) / np.mean(a_times)), 3), "ci95": [round(low, 3), round(high, 3)]}
 
+    # Practice effect: people get faster as they go. If all of set A was labelled before
+    # set B, B profits from that practice. Compare the halves of each set (images 01-10
+    # vs 11-20), and B against the second, already practised half of A only.
+    half = lambda r: 1 if int(r["file_name"][1:3]) <= 10 else 2   # noqa: E731
+    halves = {s: {h: [r["seconds"] for r in rows if r["set"] == s and r["done"] and half(r) == h] for h in (1, 2)}
+              for s in ("A", "B")}
+    summary["practice"] = {f"{s}{h}_seconds_mean": round(float(np.mean(v)), 1)
+                           for s, hs in halves.items() for h, v in hs.items() if v}
+    if halves["A"][2] and b_times:
+        low, high = bootstrap_ratio(halves["A"][2], b_times)
+        summary["assisted_vs_practised_manual"] = {
+            "mean": round(float(np.mean(b_times) / np.mean(halves["A"][2])), 3), "ci95": [round(low, 3), round(high, 3)]}
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUT_DIR / "summary.json").write_text(json.dumps(summary, indent=2))
     with open(OUT_DIR / "per_image.csv", "w", encoding="utf-8") as f:
@@ -260,6 +273,16 @@ def markdown(summary: dict) -> str:
         r = summary["assisted_time_as_share_of_manual"]
         lines += [f"AI-assisted labelling took **{r['mean'] * 100:.0f}%** of the manual time per image "
                   f"(95% bootstrap interval {r['ci95'][0] * 100:.0f}% to {r['ci95'][1] * 100:.0f}%).", ""]
+    if "practice" in summary:
+        p = summary["practice"]
+        lines += ["Practice effect (mean seconds per image, images 01-10 vs 11-20): "
+                  f"set A {p.get('A1_seconds_mean')} -> {p.get('A2_seconds_mean')}, "
+                  f"set B {p.get('B1_seconds_mean')} -> {p.get('B2_seconds_mean')}.", ""]
+    if "assisted_vs_practised_manual" in summary:
+        r = summary["assisted_vs_practised_manual"]
+        lines += [f"Against the already practised second half of set A only, AI-assisted labelling took "
+                  f"**{r['mean'] * 100:.0f}%** of the manual time (95% interval "
+                  f"{r['ci95'][0] * 100:.0f}% to {r['ci95'][1] * 100:.0f}%).", ""]
     lines += [f"AI suggestions in set B by decision: {b.get('ai_suggestions_by_decision')}.",
               "Active time: gaps between logged actions on an image, each capped at "
               f"{IDLE_CAP} s so pauses do not count. Quality: same label and IoU >= 0.5 with SH17's own boxes.", ""]
