@@ -1,0 +1,16 @@
+# Optional: use an NVIDIA GPU (needs the NVIDIA Container Toolkit, or Docker Desktop with WSL 2 on Windows).
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+# OWLv2 suggestions about 1 s per image on a GTX 1650, instead of about 13 s on the CPU in Docker.
+services:
+  app:
+    image: annotateai-gpu
+    build:
+      args:
+        TORCH_INDEX: https://download.pytorch.org/whl/cu126
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

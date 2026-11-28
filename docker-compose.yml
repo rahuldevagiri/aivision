@@ -1,0 +1,19 @@
+# Start the app with one command:   docker compose up
+# Then open http://localhost:8000
+# The first start downloads the OWLv2 model (620 MB) into the "model-cache" volume.
+services:
+  app:
+    build: .
+    image: annotateai
+    ports:
+      - "8000:8000"
+    volumes:
+      # Projects, images, labels and trained models: the project's own data folder,
+      # so the app inside Docker sees the same data as when run directly.
+      - ./data:/app/data
+      # Downloaded model weights, kept between restarts.
+      - model-cache:/cache/huggingface
+    restart: unless-stopped
+
+volumes:
+  model-cache:

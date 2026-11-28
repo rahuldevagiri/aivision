@@ -1,0 +1,15 @@
+# Only backend/ and templates/ go into the image; keep everything else out of the build.
+.git
+.venv
+.pytest_cache
+**/__pycache__
+data
+runs
+results
+dataset
+notes
+docs
+evaluation
+training
+scripts
+tests
