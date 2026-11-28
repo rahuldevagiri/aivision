@@ -249,3 +249,29 @@ repeated and identical, like cells. Per label alone, same image
 
 Even for near-identical red cells the plain-word prompt wins. The WBC cosine value
 rests on only 3 targets. The decision from step 3 stands: no "find similar" button.
+
+## Fine-tuning closes the gap where zero-shot failed (step 5)
+
+RT-DETR-R18 (`PekingU/rtdetr_r18vd`, pretrained on COCO + Objects365) fine-tuned with
+our own loop (`training/train.py`) on Kaggle (Tesla T4): BCCD train split (205 images),
+best epoch chosen on the val split (87), scored on the same 72 test images as the
+zero-shot runs. Early stopping ended training at epoch 49 of 80 (best: epoch 29), 10 minutes.
+Training curve: `runs/bccd_r18/history.png` (not in git); metrics: `results/finetuned/bccd_r18/`.
+
+| BCCD test (72 images) | Zero-shot OWLv2, plain words | Fine-tuned RT-DETR-R18 |
+|---|---:|---:|
+| mAP@0.5 | 0.220 | **0.924** |
+| mAP@[.5:.95] | 0.106 | **0.648** |
+| RBC AP@0.5 | 0.450 | **0.874** |
+| WBC AP@0.5 | 0.208 | **0.986** |
+| Platelets AP@0.5 | 0.001 | **0.912** |
+| Seconds per image | 0.86 (GTX 1650) | 0.057 (Tesla T4) |
+
+- 205 labelled images turn a domain the general model cannot see (platelets 0.001)
+  into one it handles well (0.912). This is the argument for review plus fine-tuning:
+  zero-shot gives a start where it works, labelled boxes fix where it does not.
+- Test mAP@0.5 (0.924) is slightly above validation (0.911): no overfitting to the
+  images used for choosing the epoch.
+- The fine-tuned model is far more confident: best-F1 thresholds are 0.50-0.61
+  against 0.01-0.18 for OWLv2 on the same images. Each model needs its own thresholds.
+- The speed numbers come from different GPUs and are not a fair comparison yet.

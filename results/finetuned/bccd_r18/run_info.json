@@ -1,0 +1,9 @@
+{
+  "model": "runs/bccd_r18/best",
+  "dataset": "data/datasets/bccd_test",
+  "device": "cuda",
+  "images": 72,
+  "predictions": 7200,
+  "input_size": 640,
+  "mean_seconds_per_image": 0.057
+}
