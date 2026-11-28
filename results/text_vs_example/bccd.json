@@ -1,0 +1,26 @@
+{
+  "RBC": {
+    "prompt": "a red blood cell",
+    "images": 69,
+    "targets": 736,
+    "text": 0.477,
+    "example": 0.225,
+    "example cosine": 0.378
+  },
+  "WBC": {
+    "prompt": "a white blood cell",
+    "images": 3,
+    "targets": 3,
+    "text": 0.305,
+    "example": 0.161,
+    "example cosine": 0.644
+  },
+  "Platelets": {
+    "prompt": "a platelet",
+    "images": 20,
+    "targets": 30,
+    "text": 0.005,
+    "example": 0.063,
+    "example cosine": 0.033
+  }
+}

@@ -1,12 +1,12 @@
 {
-  "description": "Example label set for construction-site PPE images (made for the SH17 dataset). Prompts chosen in notes/failure_cases.md; thresholds are the best-F1 values from results/owlv2_zero_shot/metrics.md. Import it in the app with Labels > Import, or edit it for your own images.",
+  "description": "Example label set for construction-site PPE images (made for the SH17 dataset). The prompts are the plain label names: on 500 SH17 images they beat hand-written wording (mAP@0.5 0.736 vs 0.607, see results/cross_domain/summary.md). The thresholds are the best-F1 values of that run. Import it with Labels > Manage > Import label set, or let the app learn thresholds from your own reviews.",
   "labels": [
-    {"name": "person",      "color": "#e6194b", "prompts": ["a person"],                       "threshold": 0.14},
-    {"name": "head",        "color": "#3cb44b", "prompts": ["a human head"],                   "threshold": 0.06},
-    {"name": "helmet",      "color": "#4363d8", "prompts": ["a hard hat"],                     "threshold": 0.30},
-    {"name": "safety-vest", "color": "#f58231", "prompts": ["a high visibility safety vest"],  "threshold": 0.36},
-    {"name": "gloves",      "color": "#911eb4", "prompts": ["work gloves"],                    "threshold": 0.20},
-    {"name": "glasses",     "color": "#42d4f4", "prompts": ["safety glasses"],                 "threshold": 0.18}
+    {"name": "person",      "color": "#e6194b", "prompts": [], "threshold": 0.16},
+    {"name": "head",        "color": "#3cb44b", "prompts": [], "threshold": 0.13},
+    {"name": "helmet",      "color": "#4363d8", "prompts": [], "threshold": 0.29},
+    {"name": "safety-vest", "color": "#f58231", "prompts": [], "threshold": 0.51},
+    {"name": "gloves",      "color": "#911eb4", "prompts": [], "threshold": 0.22},
+    {"name": "glasses",     "color": "#42d4f4", "prompts": [], "threshold": 0.38}
   ],
-  "ignore_prompts": ["a sun hat", "a cap", "a red shirt"]
+  "ignore_prompts": []
 }

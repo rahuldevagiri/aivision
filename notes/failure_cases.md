@@ -171,3 +171,81 @@ with every label at the default 0.2, then "reviewed" by saving SH17's true boxes
 After 60 images the learned values are close to those of the full evaluation for
 the frequent labels, and the app refuses to guess for rare ones (fewer than 8 boxes).
 The glasses value rests on 9 boxes and is still noisy.
+
+## Does the AI assistance generalise? Three image domains (step 4)
+
+Same code and settings as the app, no tuning: every label scores every patch,
+cut-off 0.01, at most 100 boxes per label and image. Run: `python evaluation/cross_domain.py`.
+Full tables: `results/cross_domain/summary.md`.
+
+| Domain | Prompts | mAP@0.5 | mAP@[.5:.95] |
+|---|---|---:|---:|
+| Construction sites (SH17, 500 images, 6 labels) | plain names | **0.736** | 0.445 |
+| Construction sites (SH17) | plain names + ignore list | 0.727 | 0.440 |
+| Construction sites (SH17) | hand-tuned wording + ignore list | 0.607 | 0.375 |
+| Street and everyday scenes (COCO val2017, 300 images, 80 labels) | plain names | **0.659** | 0.464 |
+| Blood smear microscopy (BCCD test, 72 images, 3 labels) | plain names ("RBC") | 0.099 | 0.041 |
+| Blood smear microscopy (BCCD) | plain words ("a red blood cell") | **0.220** | 0.106 |
+
+### 1. On natural photos, plain label names work best
+
+On SH17 the label names alone ("head", "glasses") beat the wording chosen by hand
+in step 5b ("a human head", "safety glasses") by 0.13 mAP. The ablation shows the
+ignore list costs only 0.009; the wording is what hurt: head 0.60 -> 0.40, glasses
+0.77 -> 0.35, helmet ("a hard hat") 0.79 -> 0.70. The wording was chosen by looking
+at single images and did not generalise. This corrects conclusion 3 of the first
+experiments above, and supports the app's design: plain names by default, and
+thresholds learned from many reviewed images instead of tuned by hand.
+`templates/ppe.json` now uses plain names; the old set is kept in
+`evaluation/experiments/labelsets/ppe_hand_tuned.json`.
+
+### 2. Microscopy is where zero-shot breaks
+
+| BCCD label | plain name | plain words | Best threshold (plain words) |
+|---|---:|---:|---:|
+| RBC (805 boxes) | 0.287 | **0.450** | 0.01 |
+| WBC (71) | 0.010 | **0.208** | 0.18 |
+| Platelets (69) | 0.001 | 0.001 | - |
+
+- Abbreviations mean nothing to the model; a label called "WBC" finds 3% of white cells.
+  Telling it what the label is in plain words more than doubles mAP. The label
+  manager's prompt field exists for exactly this.
+- Red cells are found, but with scores around 0.01 to 0.05. With the old cut-off of
+  0.05 the app never even saw them, so the app now asks the model down to 0.01 and
+  lets per-label (and learned) thresholds decide what to show.
+- Platelets are not found at all: tiny purple dots that look like nothing in web photos.
+- So zero-shot alone is not enough for this domain. This is where the app's other
+  parts must carry the work: human review, learned thresholds, and fine-tuning on
+  the reviewed boxes (step 5).
+
+### 3. Labels that look alike: let every label score every patch
+
+The first decoder gave each image patch only its best-matching label. On BCCD,
+"a white blood cell" beat "a red blood cell" by a small margin on almost every red
+cell, so red cells disappeared completely (AP 0.000), although "a red blood cell"
+asked alone reaches 0.48. Letting every label score every patch on its own (ignore
+prompts still apply) was tested on all three domains at cut-off 0.05:
+
+| Domain | One label per patch | Every label scores every patch |
+|---|---:|---:|
+| SH17 | 0.599 | 0.598 |
+| COCO | 0.651 | 0.657 |
+| BCCD | 0.067 | 0.122 (RBC 0.000 -> 0.164) |
+
+Never worse, much better when labels look alike, and it also fits real overlaps
+(a helmet on a head). It is now the app's default (`decode(..., exclusive=False)`).
+
+### 4. Example boxes, re-tested on near-identical objects
+
+Step 3 left one open question: maybe one example box works where objects are
+repeated and identical, like cells. Per label alone, same image
+(`evaluation/experiments/text_vs_example.py`, `results/text_vs_example/bccd.json`):
+
+| BCCD label | text ("a red blood cell") | 1 example, model score | 1 example, cosine |
+|---|---:|---:|---:|
+| RBC (736 targets on 69 images) | **0.477** | 0.225 | 0.378 |
+| WBC (3 targets) | 0.305 | 0.161 | 0.644 |
+| Platelets (30 targets) | 0.005 | 0.063 | 0.033 |
+
+Even for near-identical red cells the plain-word prompt wins. The WBC cosine value
+rests on only 3 targets. The decision from step 3 stands: no "find similar" button.

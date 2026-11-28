@@ -1,0 +1,25 @@
+{
+  "model": "google/owlv2-base-patch16-ensemble",
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "dataset": "data\\datasets\\sh17_subset",
+  "label_set": "evaluation\\experiments\\labelsets\\ppe_names_with_ignore.json",
+  "prompts": {
+    "a sun hat": null,
+    "a cap": null,
+    "a red shirt": null,
+    "person": "person",
+    "head": "head",
+    "helmet": "helmet",
+    "safety-vest": "safety-vest",
+    "gloves": "gloves",
+    "glasses": "glasses"
+  },
+  "predict_threshold": 0.01,
+  "labels_per_patch": "independent",
+  "images": 500,
+  "predictions": 53349,
+  "load_seconds": 17.9,
+  "mean_seconds_per_image": 1.021,
+  "median_seconds_per_image": 1.008
+}

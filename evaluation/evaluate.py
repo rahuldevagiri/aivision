@@ -56,7 +56,12 @@ def markdown_table(result: dict, title: str) -> str:
 
 def plot_pr_curves(result: dict, path: Path, title: str) -> None:
     fig, ax = plt.subplots(figsize=(7, 5.5))
-    for name, c in result["per_class"].items():
+    classes = list(result["per_class"].items())
+    if len(classes) > 12:   # 80 COCO curves are unreadable: show the 6 best and 6 worst classes
+        ranked = sorted((c for c in classes if not math.isnan(c[1]["ap50"])), key=lambda c: -c[1]["ap50"])
+        classes = ranked[:6] + ranked[-6:]
+        title += " (6 best, 6 worst classes)"
+    for name, c in classes:
         curve = c["pr_curve"]
         if curve["recall"]:
             ax.plot(curve["recall"], curve["precision"], label=f"{name} (AP50 {fmt(c['ap50'])})")

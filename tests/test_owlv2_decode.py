@@ -84,3 +84,32 @@ def test_two_prompts_for_one_class_are_merged():
 
     assert len(dets) == 1
 
+
+
+def test_independent_labels_keep_a_close_second():
+    # Patch 0 matches "white cell" a little better than "red cell". Exclusive decoding
+    # throws the red-cell answer away; independent decoding keeps both.
+    logits = torch.tensor([[logit(0.30), logit(0.35)]])
+    boxes = torch.tensor([[0.5, 0.5, 0.2, 0.2]])
+    exclusive = decode(logits, boxes, ["red", "white"], (100, 100), 0.1, 0.5)
+    independent = decode(logits, boxes, ["red", "white"], (100, 100), 0.1, 0.5, exclusive=False)
+    assert [d.class_name for d in exclusive] == ["white"]
+    assert sorted(d.class_name for d in independent) == ["red", "white"]
+
+
+def test_independent_labels_still_obey_ignore_prompts():
+    # The ignore prompt beats "helmet" on this patch, so no helmet; "head" beats it, so a head.
+    logits = torch.tensor([[logit(0.30), logit(0.50), logit(0.40)]])
+    boxes = torch.tensor([[0.5, 0.5, 0.2, 0.2]])
+    found = decode(logits, boxes, ["helmet", "head", None], (100, 100), 0.1, 0.5, exclusive=False)
+    assert [d.class_name for d in found] == ["head"]
+
+
+def test_at_most_100_boxes_per_label():
+    # 150 separate patches all matching: a crowded image must not flood the user.
+    n = 150
+    logits = torch.full((n, 1), logit(0.5))
+    centres = torch.linspace(0.01, 0.99, n)
+    boxes = torch.stack([centres, torch.full((n,), 0.5), torch.full((n,), 0.004), torch.full((n,), 0.1)], dim=1)
+    found = decode(logits, boxes, ["cell"], (5000, 5000), 0.1, 0.5)
+    assert len(found) == 100

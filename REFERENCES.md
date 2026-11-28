@@ -1,6 +1,9 @@
 # References
 
-## Dataset
+## Datasets
+
+Used only to evaluate how well the AI assistance works on different image domains.
+The app itself is not built around any of them.
 
 - Ahmad, H. M., & Rahimi, A. (2024). SH17: A dataset for human safety and personal
   protective equipment detection in manufacturing industry. *Journal of Safety Science
@@ -8,6 +11,18 @@
   License: CC BY-NC-SA 4.0. Images from Pexels.
   Used: 500-image subset of the validation split, 6 of 17 classes
   (person, head, helmet, safety-vest, gloves, glasses).
+  Domain: construction sites, factories.
+
+- Lin, T.-Y., Maire, M., Belongie, S., et al. (2014). Microsoft COCO: Common Objects in
+  Context. *ECCV 2014*. https://arxiv.org/abs/1405.0312
+  License: annotations CC BY 4.0; images from Flickr under the COCO terms of use.
+  Used: 300 random images of val2017 (seed 17), all 80 classes, crowd boxes left out
+  (`scripts/coco_subset.py`). Domain: street and everyday scenes.
+
+- Shenggan (2017). BCCD: Blood Cell Count and Detection dataset.
+  https://github.com/Shenggan/BCCD_Dataset. License: MIT.
+  Used: the official test split, 72 images, classes RBC, WBC, Platelets
+  (`scripts/bccd_to_coco.py`). Domain: blood smear microscopy.
 
 ## Libraries
 

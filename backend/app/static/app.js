@@ -5,7 +5,7 @@ import { LabelManager } from "./labels.js";
 
 // The model is asked for everything above this score. Each label's own threshold
 // (or the slider) then hides the weaker ones in the browser, with no new model run.
-const SUGGEST_THRESHOLD = 0.05;
+const SUGGEST_THRESHOLD = 0.01;   // some domains score right boxes this low (blood cells)
 
 const state = {
   projects: [],

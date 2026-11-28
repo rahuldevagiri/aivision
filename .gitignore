@@ -5,3 +5,5 @@ __pycache__/
 *.pt
 *.pth
 .cache/
+# Raw predictions of the cross-domain runs (up to 15 MB each); regenerate with evaluation/cross_domain.py
+results/cross_domain/*/predictions.json

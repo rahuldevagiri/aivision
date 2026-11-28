@@ -125,7 +125,7 @@ class ProposalRequest(BaseModel):
 class AutoLabelRequest(BaseModel):
     # Low on purpose: the browser hides weak proposals with per-class thresholds,
     # and the reviewer can still show them by lowering the confidence slider.
-    threshold: float = Field(default=0.05, gt=0, lt=1)
+    threshold: float = Field(default=0.01, gt=0, lt=1)
 
 
 class EventIn(BaseModel):

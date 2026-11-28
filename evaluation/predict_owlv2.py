@@ -29,9 +29,10 @@ from tqdm import tqdm  # noqa: E402
 from app.models.owlv2 import Owlv2Detector  # noqa: E402
 from app.prompts import build_prompts  # noqa: E402
 
-# Low on purpose: AP needs the whole precision-recall curve, including weak predictions.
-# The app's own threshold (0.2) is applied later, in evaluate.py.
-PREDICT_THRESHOLD = 0.05
+# Low on purpose: AP needs the whole precision-recall curve, including weak predictions
+# (on microscope images the right boxes score around 0.01). The app's own threshold
+# (0.2) is applied later, in evaluate.py. The detector keeps at most 100 per label.
+PREDICT_THRESHOLD = 0.01
 
 
 def main() -> None:
@@ -41,6 +42,10 @@ def main() -> None:
                         help="label set file (as exported by the app); default: one prompt per category name")
     parser.add_argument("--out", type=Path, default=ROOT / "results/owlv2_zero_shot")
     parser.add_argument("--limit", type=int, default=None, help="only the first N images")
+    parser.add_argument("--threshold", type=float, default=PREDICT_THRESHOLD,
+                        help="keep predictions above this score (low: AP needs the whole curve)")
+    parser.add_argument("--exclusive", action="store_true",
+                        help="one label per patch (the old decoding); default: every label scores every patch")
     args = parser.parse_args()
 
     coco = json.loads((args.dataset / "annotations.json").read_text())
@@ -66,7 +71,8 @@ def main() -> None:
     for image_info in tqdm(images, desc="OWLv2"):
         with Image.open(args.dataset / "images" / image_info["file_name"]) as image:
             t0 = time.perf_counter()
-            detections = detector.detect(image, prompts, threshold=PREDICT_THRESHOLD)
+            detections = detector.detect(image, prompts, threshold=args.threshold,
+                                         exclusive=args.exclusive)
             seconds.append(time.perf_counter() - t0)
         for d in detections:
             predictions.append({
@@ -85,7 +91,8 @@ def main() -> None:
         "dataset": str(args.dataset.relative_to(ROOT)) if args.dataset.is_relative_to(ROOT) else str(args.dataset),
         "label_set": str(args.labels) if args.labels else None,
         "prompts": prompts,
-        "predict_threshold": PREDICT_THRESHOLD,
+        "predict_threshold": args.threshold,
+        "labels_per_patch": "exclusive (best only)" if args.exclusive else "independent",
         "images": len(images),
         "predictions": len(predictions),
         "load_seconds": round(load_seconds, 1),

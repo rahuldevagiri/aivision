@@ -1,0 +1,19 @@
+{
+  "model": "google/owlv2-base-patch16-ensemble",
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "dataset": "data\\datasets\\bccd_test",
+  "label_set": "templates\\blood_cells.json",
+  "prompts": {
+    "a red blood cell": "RBC",
+    "a white blood cell": "WBC",
+    "a platelet": "Platelets"
+  },
+  "predict_threshold": 0.01,
+  "labels_per_patch": "independent",
+  "images": 72,
+  "predictions": 4798,
+  "load_seconds": 17.6,
+  "mean_seconds_per_image": 0.862,
+  "median_seconds_per_image": 0.844
+}

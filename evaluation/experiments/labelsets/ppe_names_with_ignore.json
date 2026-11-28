@@ -1,0 +1,8 @@
+{
+  "description": "Ablation: SH17 label names as prompts (no wording changes) plus the ignore list of templates/ppe.json. Separates the effect of the ignore list from the effect of the prompt wording.",
+  "labels": [
+    {"name": "person"}, {"name": "head"}, {"name": "helmet"},
+    {"name": "safety-vest"}, {"name": "gloves"}, {"name": "glasses"}
+  ],
+  "ignore_prompts": ["a sun hat", "a cap", "a red shirt"]
+}

@@ -1,0 +1,12 @@
+{
+  "description": "The PPE label set as first written by hand (step 5b): prompt wording and ignore list chosen by looking at single images, thresholds from the first SH17 evaluation. Kept to reproduce the 'tuned' row of results/cross_domain/summary.md, where it lost to plain names (0.607 vs 0.736 mAP@0.5).",
+  "labels": [
+    {"name": "person",      "prompts": ["a person"],                      "threshold": 0.14},
+    {"name": "head",        "prompts": ["a human head"],                  "threshold": 0.06},
+    {"name": "helmet",      "prompts": ["a hard hat"],                    "threshold": 0.30},
+    {"name": "safety-vest", "prompts": ["a high visibility safety vest"], "threshold": 0.36},
+    {"name": "gloves",      "prompts": ["work gloves"],                   "threshold": 0.20},
+    {"name": "glasses",     "prompts": ["safety glasses"],                "threshold": 0.18}
+  ],
+  "ignore_prompts": ["a sun hat", "a cap", "a red shirt"]
+}

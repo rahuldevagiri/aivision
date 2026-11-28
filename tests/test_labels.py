@@ -182,7 +182,8 @@ def test_example_template_imports(client):
     project = client.post(f"/api/projects/{project_id}/label-set", json=json.loads(TEMPLATE.read_text())).json()
 
     assert "helmet" in project["classes"]
-    assert "a cap" in project["ignore_prompts"]
+    helmet = next(l for l in project["labels"] if l["name"] == "helmet")
+    assert helmet["threshold"] == 0.29 and helmet["prompts"] == []   # plain name, learned threshold
 
 
 # ---------- prompts ----------

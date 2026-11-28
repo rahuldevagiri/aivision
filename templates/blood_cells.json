@@ -1,0 +1,9 @@
+{
+  "description": "Example label set for blood smear microscopy (made for the BCCD dataset). The labels keep BCCD's short names; the prompts only say in plain words what each one is. Nothing here is tuned on the data.",
+  "labels": [
+    {"name": "RBC",       "color": "#e6194b", "prompts": ["a red blood cell"],   "threshold": 0.2},
+    {"name": "WBC",       "color": "#4363d8", "prompts": ["a white blood cell"], "threshold": 0.2},
+    {"name": "Platelets", "color": "#f58231", "prompts": ["a platelet"],         "threshold": 0.2}
+  ],
+  "ignore_prompts": []
+}

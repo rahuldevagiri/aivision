@@ -15,6 +15,9 @@ from torchvision.ops import box_iou, nms
 
 MODEL_ID = "google/owlv2-base-patch16-ensemble"
 
+# Most boxes kept per label and image.
+MAX_PER_LABEL = 100
+
 # Any short phrases do for the warm-up run; they only make CUDA set itself up.
 WARM_UP_PROMPTS = ["an object", "a thing"]
 
@@ -29,18 +32,36 @@ class Detection:
 
 
 def decode(logits: torch.Tensor, pred_boxes: torch.Tensor, prompt_classes: list[str | None],
-           image_size: tuple[int, int], threshold: float, nms_iou: float) -> list[Detection]:
+           image_size: tuple[int, int], threshold: float, nms_iou: float,
+           exclusive: bool = True) -> list[Detection]:
     """Turn raw OWLv2 outputs for one image into detections.
 
     logits:         (patches, prompts) raw match scores
     pred_boxes:     (patches, 4) boxes as (cx, cy, w, h) from 0 to 1
     prompt_classes: class name for each prompt column, None for distractors
     image_size:     (width, height) of the original image
+    exclusive:      True  - each patch keeps only its best prompt (labels compete)
+                    False - each label scores every patch on its own, so one place can
+                            hold two labels (a helmet on a head); a distractor still
+                            removes a label where it scores higher than that label
     """
     width, height = image_size
-    scores, prompt_idx = torch.sigmoid(logits).max(dim=1)   # best prompt per patch
+    probs = torch.sigmoid(logits)
+    if exclusive:
+        scores, prompt_idx = probs.max(dim=1)   # best prompt per patch
+        patch_idx = torch.arange(len(scores))
+    else:
+        is_ignore = torch.tensor([c is None for c in prompt_classes])
+        best_ignore = (probs[:, is_ignore].max(dim=1).values if is_ignore.any()
+                       else torch.zeros(len(probs)))
+        # one candidate per (patch, real prompt) pair
+        real = (~is_ignore).nonzero().flatten()
+        patch_idx = torch.arange(len(probs)).repeat_interleave(len(real))
+        prompt_idx = real.repeat(len(probs))
+        scores = probs[patch_idx, prompt_idx]
+        scores = torch.where(scores > best_ignore[patch_idx], scores, torch.zeros_like(scores))
     keep = scores > threshold
-    scores, prompt_idx, boxes = scores[keep], prompt_idx[keep], pred_boxes[keep]
+    scores, prompt_idx, boxes = scores[keep], prompt_idx[keep], pred_boxes[patch_idx[keep]]
 
     # OWLv2 pads the image to a square (right and bottom) before resizing,
     # so 0..1 coordinates are relative to the padded square side.
@@ -63,8 +84,15 @@ def decode(logits: torch.Tensor, pred_boxes: torch.Tensor, prompt_classes: list[
                 detections.append(Detection(class_name, scores[i].item(), x1, y1, x2 - x1, y2 - y1))
 
     # Several prompts may map to one class; NMS again across them.
-    detections = merge_same_class(detections, nms_iou)
-    return sorted(detections, key=lambda d: d.score, reverse=True)
+    detections = sorted(merge_same_class(detections, nms_iou), key=lambda d: d.score, reverse=True)
+    # At most MAX_PER_LABEL per label (as COCO evaluation does): a low threshold on a
+    # crowded image must not flood the user, or the database, with weak boxes.
+    kept, count = [], {}
+    for d in detections:
+        count[d.class_name] = count.get(d.class_name, 0) + 1
+        if count[d.class_name] <= MAX_PER_LABEL:
+            kept.append(d)
+    return kept
 
 
 def merge_same_class(detections: list[Detection], nms_iou: float) -> list[Detection]:
@@ -136,9 +164,12 @@ class Owlv2Detector:
 
     def detect(self, image: Image.Image, prompts: dict[str, str | None],
                threshold: float = 0.2, nms_iou: float = 0.5,
-               examples: list[tuple[list[float], str]] = ()) -> list[Detection]:
-        """prompts:  prompt text -> label name, or None for an "ignore" prompt.
-        examples: (embedding, label name) pairs from boxes the user marked (see embed_box)."""
+               examples: list[tuple[list[float], str]] = (), exclusive: bool = False) -> list[Detection]:
+        """prompts:   prompt text -> label name, or None for an "ignore" prompt.
+        examples:  (embedding, label name) pairs from boxes the user marked (see embed_box).
+        exclusive: one label per patch. Off by default: on three image domains, letting
+                   every label score every patch was as good or better (notes/failure_cases.md),
+                   and much better when labels look alike (red vs white blood cells)."""
         texts = list(prompts)
         query_labels = [prompts[t] for t in texts] + [label for _, label in examples]
         if not query_labels:
@@ -155,7 +186,8 @@ class Owlv2Detector:
             queries = torch.cat(queries)[None]                                   # (1, queries, 512)
             mask = torch.ones(queries.shape[:2], dtype=torch.bool, device=self.device)
             logits = self._model.class_predictor(features, queries, mask)[0]     # (1, 3600, queries)
-        return decode(logits[0].float().cpu(), boxes[0].float().cpu(), query_labels, image.size, threshold, nms_iou)
+        return decode(logits[0].float().cpu(), boxes[0].float().cpu(), query_labels, image.size,
+                      threshold, nms_iou, exclusive)
 
     def embed_box(self, image: Image.Image, box: tuple[float, float, float, float]) -> tuple[list[float], float]:
         """The query embedding of a box the user marked: (embedding, how well the model's own box fits).
