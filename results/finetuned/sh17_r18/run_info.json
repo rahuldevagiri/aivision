@@ -1,0 +1,9 @@
+{
+  "model": "runs/sh17_r18/best",
+  "dataset": "data/datasets/sh17_subset",
+  "device": "cuda",
+  "images": 500,
+  "predictions": 49912,
+  "input_size": 640,
+  "mean_seconds_per_image": 0.054
+}

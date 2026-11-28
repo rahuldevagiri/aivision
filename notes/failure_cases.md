@@ -275,3 +275,39 @@ Training curve: `runs/bccd_r18/history.png` (not in git); metrics: `results/fine
 - The fine-tuned model is far more confident: best-F1 thresholds are 0.50-0.61
   against 0.01-0.18 for OWLv2 on the same images. Each model needs its own thresholds.
 - The speed numbers come from different GPUs and are not a fair comparison yet.
+
+### Second Kaggle run: reproducibility and SH17
+
+**BCCD, trained again from scratch** (`results/finetuned/bccd_r18_run2`): test mAP@0.5
+0.927 against 0.924 in the first run (best epoch 32 vs 29). Two independent trainings
+differ by 0.003, so the pipeline is reproducible.
+
+**SH17**: RT-DETR-R18 fine-tuned on 3000 images of SH17's train split (15% of them
+held back for choosing the epoch), 30 epochs, 68 minutes on a T4. Scored on the same
+500 val images as zero-shot (`results/finetuned/sh17_r18`, `results/cross_domain`).
+
+| SH17 test (500 images) | Zero-shot OWLv2, plain names | Fine-tuned RT-DETR-R18 |
+|---|---:|---:|
+| person (937 boxes) | 0.795 | **0.873** |
+| head (841) | 0.620 | **0.870** |
+| helmet (154) | **0.830** | 0.758 |
+| safety-vest (97) | **0.698** | 0.564 |
+| gloves (261) | **0.706** | 0.448 |
+| glasses (135) | **0.770** | 0.562 |
+| mAP@0.5 | **0.736** | 0.679 |
+| mAP@[.5:.95] | 0.445 | **0.469** |
+
+- On natural photos, where zero-shot is already strong, 3000 training images help only
+  the frequent labels (person, head: +0.08, +0.25) and hurt the rare and small ones
+  (gloves -0.26, glasses -0.21, vest -0.13). Fine-tuning pays off most where the
+  general model fails (BCCD: 0.220 -> 0.924); where it already works, it needs more
+  examples of the rare labels than this subset had.
+- Not undertrained: validation mAP@[.5:.95] rose only 0.004 over the last 9 epochs.
+  More images of the rare labels, not more epochs, is the next lever.
+- Boxes are tighter after fine-tuning (mAP@[.5:.95] 0.469 vs 0.445) even where AP@0.5 drops.
+- Consequence for the app: the best model can differ per label (RT-DETR for person and
+  head, OWLv2 for gloves and glasses). The app chooses one model per project today;
+  combining them per label is future work.
+- This model has no thresholds.json (trained before it existed); measuring it on the
+  test images would leak them into the app, so it starts at the default 0.5, close to
+  its best-F1 values (0.48 to 0.56), and the learned thresholds tune it from reviews.
