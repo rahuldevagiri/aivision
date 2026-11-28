@@ -16,7 +16,8 @@
 | FastAPI | Backend web API | MIT |
 | Uvicorn | Web server that runs the API | BSD-3-Clause |
 | Pydantic | Validating incoming JSON | MIT |
-| Pillow | Reading, rotating and resizing images | MIT-CMU |
+| Pillow | Reading, rotating, resizing and converting images (JPEG, PNG, WebP, BMP, GIF, TIFF) | MIT-CMU |
+| pydicom | Reading medical DICOM scans (X-ray, CT, MRI) at upload | MIT |
 | SQLite (Python standard library) | Database | Public domain |
 | pytest | Automated tests | MIT |
 | PyTorch | Running the AI models | BSD-3-Clause |

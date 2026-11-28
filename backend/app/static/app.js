@@ -176,7 +176,12 @@ async function uploadImages(fileList) {
   try {
     const result = await api("POST", `/api/projects/${state.project.id}/images`, form);
     const skipped = result.skipped.map((s) => `${s.file_name} (${s.reason})`).join(", ");
-    setStatus(`Uploaded ${result.uploaded.length}.` + (skipped ? ` Skipped: ${skipped}` : ""));
+    // Tell the user when a file was changed to make it viewable, e.g. a 16-bit TIFF.
+    const converted = result.uploaded.filter((u) => u.notes.length)
+      .map((u) => `${u.original_name} → ${u.file_name} (${u.notes.join(", ")})`).join("; ");
+    setStatus(`Uploaded ${result.uploaded.length}.` + (converted ? ` Converted: ${converted}.` : "") +
+              (skipped ? ` Skipped: ${skipped}` : ""), result.skipped.length > 0 && result.uploaded.length === 0);
+    if (result.uploaded.length) logEvent("images_uploaded", { count: result.uploaded.length, converted: converted ? 1 : 0 });
     await loadImages();
     if (state.index < 0 && state.images.length > 0) await openImage(0);
   } catch (err) {
@@ -594,6 +599,23 @@ $("project-select").onchange = (e) => openProject(Number(e.target.value));
 $("new-project").onclick = createProject;
 $("manage-labels").onclick = manageLabels;
 $("upload-input").onchange = (e) => { uploadImages(e.target.files); e.target.value = ""; };
+
+// Drag image files from the desktop anywhere onto the page to upload them.
+document.addEventListener("dragover", (e) => {
+  if (!e.dataTransfer.types.includes("Files")) return;
+  e.preventDefault();
+  document.body.classList.add("dropping");
+});
+document.addEventListener("dragleave", (e) => {
+  if (e.relatedTarget === null) document.body.classList.remove("dropping");
+});
+document.addEventListener("drop", (e) => {
+  if (!e.dataTransfer.types.includes("Files")) return;
+  e.preventDefault();
+  document.body.classList.remove("dropping");
+  if (!state.project) return setStatus("Create a project first, then drop images.", true);
+  uploadImages(e.dataTransfer.files);
+});
 $("mode-select").onchange = (e) => {
   state.mode = e.target.value;
   e.target.blur();   // give the keyboard back to the shortcuts

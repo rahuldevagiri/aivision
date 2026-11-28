@@ -157,3 +157,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
 
 .help { color: var(--muted); font-size: 12px; }
 .help p { margin: 4px 0; }
+
+/* While files are dragged over the page: show that dropping uploads them. */
+body.dropping .canvas-wrap { outline: 3px dashed var(--accent); outline-offset: -8px; }
+body.dropping .canvas-wrap::after {
+  content: "Drop images to upload";
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: #fff; font-size: 20px; background: rgba(37, 99, 235, .25); pointer-events: none;
+}

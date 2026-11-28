@@ -41,6 +41,9 @@ export class LabelManager {
   async reload(projectId = this.project.id) {
     const projects = await this.api("GET", "/api/projects");
     this.project = projects.find((p) => p.id === projectId);
+    // Thresholds learned from this project's reviewed images, one per label.
+    const learned = await this.api("GET", `/api/projects/${projectId}/threshold-suggestions`).catch(() => []);
+    this.learned = Object.fromEntries(learned.map((l) => [l.label_id, l]));
     this.render();
   }
 
@@ -51,7 +54,7 @@ export class LabelManager {
     this.el.rows.innerHTML = "";
     p.labels.forEach((label, i) => this.el.rows.appendChild(this.row(label, i)));
     if (p.labels.length === 0) {
-      this.el.rows.innerHTML = `<tr><td colspan="6" class="muted">No labels yet. Add the first one below.</td></tr>`;
+      this.el.rows.innerHTML = `<tr><td colspan="7" class="muted">No labels yet. Add the first one below.</td></tr>`;
     }
   }
 
@@ -64,6 +67,7 @@ export class LabelManager {
       <td><input class="prompts" title="What the AI looks for. Several prompts: separate with commas."></td>
       <td><input class="threshold" type="number" min="0.01" max="0.99" step="0.01"
                  title="AI suggestions with a lower score are hidden"></td>
+      <td class="learned"></td>
       <td class="row-buttons">
         <button class="up" title="Move up">↑</button><button class="down" title="Move down">↓</button>
         <button class="remove" title="Delete label">✕</button>
@@ -82,9 +86,33 @@ export class LabelManager {
     tr.querySelector(".up").onclick = () => this.move(index, -1);
     tr.querySelector(".down").onclick = () => this.move(index, 1);
     tr.querySelector(".remove").onclick = () => this.remove(label);
+    this.showLearned(tr.querySelector(".learned"), label);
     tr.querySelector(".up").disabled = index === 0;
     tr.querySelector(".down").disabled = index === this.project.labels.length - 1;
     return tr;
+  }
+
+  // The threshold that worked best on the images reviewed so far, with a button to use it.
+  showLearned(cell, label) {
+    const l = this.learned?.[label.id];
+    const pct = (v) => `${Math.round(v * 100)}%`;
+    if (!l || !l.enough_history) {
+      cell.innerHTML = `<span class="muted small">learning…</span>`;
+      cell.title = `Needs more reviewed images with AI suggestions (now ${l?.boxes ?? 0} boxes on ${l?.images ?? 0} images).`;
+      return;
+    }
+    if (l.suggested === null || Math.abs(l.suggested - label.threshold) < 0.005) {
+      cell.innerHTML = `<span class="muted small">✓ fits</span>`;
+      cell.title = `On ${l.images} reviewed images: ${pct(l.now.precision)} of shown suggestions were right, ${pct(l.now.recall)} of boxes were found.`;
+      return;
+    }
+    cell.innerHTML = `<button class="small-button">Use ${l.suggested.toFixed(2)}</button>`;
+    cell.title = `Learned from ${l.images} reviewed images (${l.boxes} boxes).
+` +
+      `Now ${label.threshold.toFixed(2)}: ${pct(l.now.precision)} right, ${pct(l.now.recall)} found.
+` +
+      `With ${l.suggested.toFixed(2)}: ${pct(l.then.precision)} right, ${pct(l.then.recall)} found.`;
+    cell.querySelector("button").onclick = () => this.save("PATCH", `/api/labels/${label.id}`, { threshold: l.suggested });
   }
 
   // Every edit is saved at once. If the server refuses it (a duplicate name, say),

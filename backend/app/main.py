@@ -15,8 +15,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
-from app import db, export, storage
+from app import calibrate, db, export, storage
 from app.autolabel import AutoLabelJob
 from app.models.owlv2 import Owlv2Detector
 from app.prompts import build_prompts, default_prompt, effective_prompts
@@ -159,6 +160,12 @@ def reorder_labels(project_id: int, body: LabelOrder) -> list[dict]:
     return db.list_labels(project_id)
 
 
+@app.get("/api/projects/{project_id}/threshold-suggestions")
+def threshold_suggestions(project_id: int) -> list[dict]:
+    """Per label: the threshold that would have worked best on the images reviewed so far."""
+    return calibrate.suggest_thresholds(require_project(project_id))
+
+
 @app.get("/api/projects/{project_id}/label-set")
 def export_label_set(project_id: int) -> dict:
     """The label set as a file another project can import."""
@@ -199,23 +206,28 @@ async def upload_images(project_id: int, files: list[UploadFile] = File(...)) ->
         if Path(file_name).suffix.lower() not in storage.ALLOWED_SUFFIXES:
             skipped.append({"file_name": file_name, "reason": "unsupported file type"})
             continue
-        if file_name in existing_names:
-            skipped.append({"file_name": file_name, "reason": "duplicate file name"})
-            continue
         try:
-            data, width, height = storage.prepare_image(await upload.read())
-        except ValueError:
-            skipped.append({"file_name": file_name, "reason": "not a valid image"})
+            # Converting a large scan takes a moment: do it off the server's main loop.
+            prepared = await run_in_threadpool(storage.prepare_image, await upload.read(), file_name)
+        except ValueError as exc:
+            skipped.append({"file_name": file_name, "reason": str(exc)})
+            continue
+        # A converted file gets the suffix of what is stored: "scan.tif" becomes "scan.png".
+        original_name, file_name = file_name, storage.stored_name(file_name, prepared)
+        if file_name in existing_names:
+            reason = "duplicate file name" if file_name == original_name else f"would be stored as {file_name}, which exists"
+            skipped.append({"file_name": original_name, "reason": reason})
             continue
 
-        image_id = db.add_image(project_id, file_name, width, height)
+        image_id = db.add_image(project_id, file_name, prepared.width, prepared.height)
         try:
-            storage.image_path(image_id, file_name).write_bytes(data)
+            storage.image_path(image_id, file_name).write_bytes(prepared.data)
         except OSError:
             db.delete_image(image_id)
             raise
         existing_names.add(file_name)
-        uploaded.append(db.get_image(image_id))
+        uploaded.append({**db.get_image(image_id), "original_name": original_name,
+                         "notes": prepared.notes})
 
     return {"uploaded": uploaded, "skipped": skipped}
 

@@ -13,7 +13,7 @@
     <button id="new-project">New project</button>
     <label class="button">
       Upload images
-      <input id="upload-input" type="file" accept="image/*" multiple hidden>
+      <input id="upload-input" type="file" accept="image/*,.tif,.tiff,.dcm,.dicom,.jfif" multiple hidden>
     </label>
     <label>
       Mode
@@ -88,6 +88,7 @@
         <p><b>Drag</b> draw a box · <b>Click</b> select · <b>Drag selected</b> move · <b>Corners</b> resize</p>
         <p><b>1–9</b> class · <b>Del</b> delete · <b>Ctrl+Z</b> undo · <b>Esc</b> deselect</p>
         <p><b>Wheel</b> zoom · <b>Space/right drag</b> pan · <b>F</b> fit</p>
+        <p><b>Drop files</b> on the page to upload (JPEG, PNG, WebP, BMP, GIF, TIFF, DICOM)</p>
         <p><b>Enter</b> save &amp; next · <b>Ctrl+S</b> save · <b>← →</b> switch image</p>
         <p><b>S</b> AI suggest · <b>Tab</b> next suggestion · <b>A</b> accept · <b>X/Del</b> reject · <b>Shift+A</b> accept all · <b>Double-click</b> accept</p>
         <p><b>Tick boxes</b> choose suggestions (all ticked at first) · <b>T</b> or <b>Ctrl+click</b> tick one</p>
@@ -108,7 +109,7 @@
       "a handwritten signature"). Suggestions scoring below the threshold are hidden.
     </p>
     <table class="label-table">
-      <thead><tr><th>Key</th><th>Colour</th><th>Name</th><th>Prompts (comma-separated)</th><th>Threshold</th><th></th></tr></thead>
+      <thead><tr><th>Key</th><th>Colour</th><th>Name</th><th>Prompts (comma-separated)</th><th>Threshold</th><th title="Threshold learned from your reviewed images">Learned</th><th></th></tr></thead>
       <tbody id="lm-rows"></tbody>
     </table>
     <div class="lm-add">
