@@ -1,0 +1,92 @@
+{
+  "person": {
+    "images": 85,
+    "targets": 345,
+    "text": 0.763,
+    "example": 0.13,
+    "cosine": 0.191,
+    "cosine hits p10/p50": [
+      0.51,
+      0.82
+    ],
+    "cosine misses p90/p99": [
+      0.67,
+      0.85
+    ]
+  },
+  "head": {
+    "images": 81,
+    "targets": 314,
+    "text": 0.302,
+    "example": 0.07,
+    "cosine": 0.098,
+    "cosine hits p10/p50": [
+      0.53,
+      0.8
+    ],
+    "cosine misses p90/p99": [
+      0.66,
+      0.82
+    ]
+  },
+  "helmet": {
+    "images": 12,
+    "targets": 37,
+    "text": 0.618,
+    "example": 0.157,
+    "cosine": 0.221,
+    "cosine hits p10/p50": [
+      0.35,
+      0.84
+    ],
+    "cosine misses p90/p99": [
+      0.62,
+      0.79
+    ]
+  },
+  "safety-vest": {
+    "images": 13,
+    "targets": 45,
+    "text": 0.767,
+    "example": 0.132,
+    "cosine": 0.119,
+    "cosine hits p10/p50": [
+      0.58,
+      0.83
+    ],
+    "cosine misses p90/p99": [
+      0.65,
+      0.85
+    ]
+  },
+  "gloves": {
+    "images": 22,
+    "targets": 72,
+    "text": 0.646,
+    "example": 0.174,
+    "cosine": 0.362,
+    "cosine hits p10/p50": [
+      0.66,
+      0.85
+    ],
+    "cosine misses p90/p99": [
+      0.64,
+      0.79
+    ]
+  },
+  "glasses": {
+    "images": 7,
+    "targets": 17,
+    "text": 0.694,
+    "example": 0.119,
+    "cosine": 0.399,
+    "cosine hits p10/p50": [
+      0.49,
+      0.78
+    ],
+    "cosine misses p90/p99": [
+      0.59,
+      0.77
+    ]
+  }
+}

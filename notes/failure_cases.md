@@ -102,3 +102,72 @@ What the numbers show:
 | 6 | Small, distant heads missed | head | Below the model's patch resolution | Tiling the image, or fine-tuning | Open |
 | 7 | Cap and head wrap detected as hard hats (0.67, 0.62) | helmet | Shape and position look like a helmet | Distractor "a cap" was not enough | Open: fine-tuning |
 | 8 | Glasses: precision 0.34 | glasses | Small, often confused with eyes and face | none yet | Open: fine-tuning |
+
+## Example boxes instead of text (step 3 experiment)
+
+Idea: let a label be defined by a box the user marks ("find more like this"), for
+domains where text fails. Method from the OWL-ViT paper: embed the whole image, take
+the patch whose predicted box best overlaps the marked box, and use that patch's
+embedding as a query, exactly like a text prompt (`Owlv2Detector.embed_box`,
+`detect(..., examples=...)`). Scripts: `evaluation/experiments/`, numbers: `results/example_queries/`.
+
+AP@0.5 on SH17, finding the class in 100 OTHER images:
+
+| Class | Text prompt | 1 example | Mean of 3 examples | Text + 3 examples |
+|---|---:|---:|---:|---:|
+| person | **0.85** | 0.43 | 0.53 | 0.53 |
+| head | **0.46** | 0.21 | 0.15 | 0.15 |
+| helmet | **0.67** | 0.24 | 0.39 | 0.39 |
+| safety-vest | **0.74** | 0.49 | 0.57 | 0.57 |
+| gloves | **0.63** | 0.10 | 0.04 | 0.04 |
+| glasses | 0.36 | **0.38** | 0.20 | 0.20 |
+
+AP@0.5 finding the OTHER instances in the SAME image (largest box = example):
+
+| Class | Text prompt | Example, model score | Example, cosine similarity |
+|---|---:|---:|---:|
+| person | **0.76** | 0.13 | 0.19 |
+| head | **0.30** | 0.07 | 0.10 |
+| helmet | **0.62** | 0.16 | 0.22 |
+| safety-vest | **0.77** | 0.13 | 0.12 |
+| gloves | **0.65** | 0.17 | 0.36 |
+| glasses | **0.69** | 0.12 | 0.40 |
+
+What it shows:
+
+1. For objects that are easy to name, the text prompt wins by far, in other images and
+   even inside the same image.
+2. Example scores are not calibrated like text scores: patches near the example score
+   about 0.99. Mixing them with text queries ("text + examples") therefore gives the
+   result of the examples alone and throws away the better text result.
+3. The strongest wrong matches are fragments of the example object itself (the torso
+   of the same person, a corner of the same vest). Cosine similarity of correct matches
+   has a median of 0.82, but 1% of wrong patches score above 0.85, so no threshold
+   separates them.
+
+Decision: no "find similar" button in the app; it would make labelling worse. The
+detector keeps the capability so the step 4 evaluation can re-test it on domains
+with many near-identical objects (cells, shop shelves), where it may behave differently.
+
+## Thresholds learned from the user's own reviews (step 3)
+
+`backend/app/calibrate.py` treats the boxes a user saved on finished images as the
+truth, matches the model's suggestions on those images to them (same rules as our
+mAP code) and suggests, per label, the threshold with the best F1. The label manager
+shows it with a "Use" button. Nothing in it is specific to a dataset.
+
+Check (`evaluation/experiments/calibration_check.py`): 60 SH17 images auto-labelled
+with every label at the default 0.2, then "reviewed" by saving SH17's true boxes.
+
+| Label | Boxes reviewed | Learned | Best on 500-image evaluation | Precision / recall at 0.2 -> learned |
+|---|---:|---:|---:|---|
+| person | 76 | 0.11 | 0.14 | 0.92 / 0.46 -> 0.76 / 0.92 |
+| head | 55 | 0.06 | 0.06 | 0.79 / 0.20 -> 0.55 / 0.78 |
+| gloves | 23 | 0.25 | 0.20 | 0.69 / 0.87 -> 0.83 / 0.83 |
+| glasses | 9 | 0.34 | 0.18 | 0.32 / 0.67 -> 0.67 / 0.44 |
+| helmet | 6 | not enough history | 0.30 | |
+| safety-vest | 0 | not enough history | 0.36 | |
+
+After 60 images the learned values are close to those of the full evaluation for
+the frequent labels, and the app refuses to guess for rare ones (fewer than 8 boxes).
+The glasses value rests on 9 boxes and is still noisy.

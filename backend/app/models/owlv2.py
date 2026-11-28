@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import torch
 from PIL import Image
-from torchvision.ops import nms
+from torchvision.ops import box_iou, nms
 
 MODEL_ID = "google/owlv2-base-patch16-ensemble"
 
@@ -113,15 +113,67 @@ class Owlv2Detector:
     def loaded(self) -> bool:
         return self._model is not None
 
+    # ---------- the steps of one detection ----------
+    # OWLv2 compares every image patch with every query. A query is usually the
+    # embedding of a text prompt, but it can also be the embedding of a box the user
+    # marked: then the model looks for things that LOOK like that box. This is what
+    # lets a label work even when it is hard to describe in words (a cell type, a
+    # part number, a form field). Callers must hold self._lock, in inference mode.
+
+    def _image_features(self, image: Image.Image):
+        pixels = self._processor(images=image, return_tensors="pt")["pixel_values"].to(self.device)
+        feature_map = self._model.image_embedder(pixel_values=pixels)[0]       # (1, 60, 60, 768)
+        b, h, w, d = feature_map.shape
+        features = feature_map.reshape(b, h * w, d)                            # one row per patch
+        boxes = self._model.box_predictor(features, feature_map)               # (1, 3600, 4)
+        return features, boxes
+
+    def _text_queries(self, texts: list[str]) -> torch.Tensor:
+        tokens = self._processor(text=[texts], return_tensors="pt").to(self.device)
+        out = self._model.owlv2.get_text_features(input_ids=tokens["input_ids"],
+                                                  attention_mask=tokens["attention_mask"])
+        return getattr(out, "pooler_output", out)                              # (texts, 512)
+
     def detect(self, image: Image.Image, prompts: dict[str, str | None],
-               threshold: float = 0.2, nms_iou: float = 0.5) -> list[Detection]:
-        """prompts: prompt text -> label name, or None for an "ignore" prompt."""
+               threshold: float = 0.2, nms_iou: float = 0.5,
+               examples: list[tuple[list[float], str]] = ()) -> list[Detection]:
+        """prompts:  prompt text -> label name, or None for an "ignore" prompt.
+        examples: (embedding, label name) pairs from boxes the user marked (see embed_box)."""
         texts = list(prompts)
+        query_labels = [prompts[t] for t in texts] + [label for _, label in examples]
+        if not query_labels:
+            return []
         self.load()
         image = image.convert("RGB")
-        with self._lock:
-            inputs = self._processor(text=[texts], images=image, return_tensors="pt").to(self.device)
-            with torch.inference_mode():
-                outputs = self._model(**inputs)
-        return decode(outputs.logits[0].float().cpu(), outputs.pred_boxes[0].float().cpu(),
-                      [prompts[t] for t in texts], image.size, threshold, nms_iou)
+        with self._lock, torch.inference_mode():
+            features, boxes = self._image_features(image)
+            queries = []
+            if texts:
+                queries.append(self._text_queries(texts))
+            if examples:
+                queries.append(torch.tensor([e for e, _ in examples], dtype=features.dtype, device=self.device))
+            queries = torch.cat(queries)[None]                                   # (1, queries, 512)
+            mask = torch.ones(queries.shape[:2], dtype=torch.bool, device=self.device)
+            logits = self._model.class_predictor(features, queries, mask)[0]     # (1, 3600, queries)
+        return decode(logits[0].float().cpu(), boxes[0].float().cpu(), query_labels, image.size, threshold, nms_iou)
+
+    def embed_box(self, image: Image.Image, box: tuple[float, float, float, float]) -> tuple[list[float], float]:
+        """The query embedding of a box the user marked: (embedding, how well the model's own box fits).
+
+        OWLv2 predicts one box per patch. We take the patch whose box overlaps the
+        user's box best and use that patch's embedding, as in the OWL-ViT paper's
+        image-conditioned detection. The overlap (IoU) tells how well that worked.
+        """
+        self.load()
+        image = image.convert("RGB")
+        x, y, w, h = box
+        side = max(image.size)   # boxes are relative to the padded square, as in decode()
+        with self._lock, torch.inference_mode():
+            features, boxes = self._image_features(image)
+            _, embeddings = self._model.class_predictor(features)              # (1, 3600, 512)
+            cx, cy, bw, bh = boxes[0].unbind(-1)
+            corners = torch.stack([cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2], dim=-1)
+            target = torch.tensor([[x / side, y / side, (x + w) / side, (y + h) / side]], device=self.device)
+            ious = box_iou(target, corners)[0]
+            best = int(ious.argmax())
+            return embeddings[0, best].float().cpu().tolist(), float(ious[best])

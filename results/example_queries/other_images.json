@@ -1,0 +1,74 @@
+{
+  "person": {
+    "text": 0.846,
+    "1 example": 0.431,
+    "3 examples (mean)": 0.534,
+    "text + 3 examples": 0.534,
+    "example box IoU with model box": [
+      0.91,
+      0.83,
+      0.95
+    ],
+    "test GT boxes": 158
+  },
+  "head": {
+    "text": 0.456,
+    "1 example": 0.211,
+    "3 examples (mean)": 0.146,
+    "text + 3 examples": 0.146,
+    "example box IoU with model box": [
+      0.81,
+      0.48,
+      0.9
+    ],
+    "test GT boxes": 141
+  },
+  "helmet": {
+    "text": 0.674,
+    "1 example": 0.241,
+    "3 examples (mean)": 0.386,
+    "text + 3 examples": 0.386,
+    "example box IoU with model box": [
+      0.96,
+      0.76,
+      0.75
+    ],
+    "test GT boxes": 22
+  },
+  "safety-vest": {
+    "text": 0.74,
+    "1 example": 0.49,
+    "3 examples (mean)": 0.574,
+    "text + 3 examples": 0.574,
+    "example box IoU with model box": [
+      0.78,
+      0.88,
+      0.91
+    ],
+    "test GT boxes": 18
+  },
+  "gloves": {
+    "text": 0.628,
+    "1 example": 0.096,
+    "3 examples (mean)": 0.042,
+    "text + 3 examples": 0.042,
+    "example box IoU with model box": [
+      0.9,
+      0.52,
+      0.64
+    ],
+    "test GT boxes": 31
+  },
+  "glasses": {
+    "text": 0.362,
+    "1 example": 0.378,
+    "3 examples (mean)": 0.197,
+    "text + 3 examples": 0.197,
+    "example box IoU with model box": [
+      0.92,
+      0.73,
+      0.81
+    ],
+    "test GT boxes": 28
+  }
+}
