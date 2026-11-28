@@ -36,15 +36,21 @@ The app itself is not built around any of them.
 | SQLite (Python standard library) | Database | Public domain |
 | pytest | Automated tests | MIT |
 | PyTorch | Running the AI models | BSD-3-Clause |
-| Hugging Face Transformers | Loading and running OWLv2 locally | Apache 2.0 |
+| Hugging Face Transformers | Loading OWLv2 and RT-DETR, and RT-DETR's matching loss | Apache 2.0 |
 | torchvision | Non-maximum suppression (`nms`) | BSD-3-Clause |
 | NumPy | IoU, precision, recall and mAP in our own metrics code | BSD-3-Clause |
 | Matplotlib | Precision-recall plots in the evaluation | PSF-based (Matplotlib License) |
 | tqdm | Progress bars in the evaluation scripts | MPL-2.0 and MIT |
 | pycocotools | Test only: checks that our mAP matches the official COCO evaluation | BSD-2-Clause |
+| SciPy | Hungarian matching inside RT-DETR's training loss | BSD-3-Clause |
 
 ## Models
 
 - **OWLv2** (`google/owlv2-base-patch16-ensemble`): Minderer, M., Gritsenko, A., & Houlsby, N. (2023).
   Scaling Open-Vocabulary Object Detection. *NeurIPS 2023*. arXiv:2306.09683. License: Apache 2.0.
   Used zero-shot for text-prompted box proposals. Weights downloaded from Hugging Face and run locally.
+
+- **RT-DETR** (`PekingU/rtdetr_r18vd`): Zhao, Y., Lv, W., Xu, S., et al. (2024).
+  DETRs Beat YOLOs on Real-time Object Detection. *CVPR 2024*. arXiv:2304.08069. License: Apache 2.0.
+  Pretrained on COCO and Objects365; fine-tuned with our own training loop (`training/train.py`)
+  on reviewed boxes. Weights from Hugging Face, trained on Kaggle, run locally.

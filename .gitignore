@@ -7,3 +7,6 @@ __pycache__/
 .cache/
 # Raw predictions of the cross-domain runs (up to 15 MB each); regenerate with evaluation/cross_domain.py
 results/cross_domain/*/predictions.json
+
+# Trained models (about 80 MB each)
+runs/

@@ -12,3 +12,5 @@ tqdm==4.70.1
 matplotlib==3.11.2
 # Only used by tests/test_metrics.py, to check our own mAP code against the official COCO code.
 pycocotools==2.0.11
+# Fine-tuning: RT-DETR's matching loss uses the Hungarian algorithm from SciPy.
+scipy==1.17.1
