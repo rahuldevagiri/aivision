@@ -77,6 +77,9 @@ const canvas = new AnnotationCanvas($("canvas"), {
     renderBoxList();
     renderProposalList();
   },
+  onTick(kind, details) {
+    logEvent(kind, details);   // ticking is work too: the effort study counts it
+  },
   onSelect(index) {
     renderBoxList();
     renderProposalList();

@@ -13,12 +13,13 @@ const MAX_HISTORY = 100;   // undo steps kept
 const DRAG_THRESHOLD = 4;  // mouse must move this far (screen px) before a click becomes a drag
 
 export class AnnotationCanvas {
-  constructor(canvas, { colorFor, onChange, onSelect }) {
+  constructor(canvas, { colorFor, onChange, onSelect, onTick }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.colorFor = colorFor;   // class name -> colour
     this.onChange = onChange;   // called after every edit, with the kind of edit and details
     this.onSelect = onSelect;   // called when the selected box or proposal changes
+    this.onTick = onTick;       // called when the user ticks or unticks suggestions (counted as work)
 
     this.image = null;
     this.boxes = [];
@@ -231,6 +232,7 @@ export class AnnotationCanvas {
     if (!p) return;
     if (this.tickedIds.has(p.id)) this.tickedIds.delete(p.id);
     else this.tickedIds.add(p.id);
+    this.onTick?.("proposal_ticked", { proposal_id: p.id, ticked: this.tickedIds.has(p.id) });
     this.onSelect(-1);   // lets the page redraw its list
     this.draw();
   }
@@ -240,6 +242,7 @@ export class AnnotationCanvas {
       if (on) this.tickedIds.add(p.id);
       else this.tickedIds.delete(p.id);
     }
+    this.onTick?.("proposals_ticked_all", { ticked: on });
     this.onSelect(-1);
     this.draw();
   }
