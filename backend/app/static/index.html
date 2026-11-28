@@ -56,6 +56,10 @@
     <aside class="right">
       <h2>AI suggestions <span id="proposal-count" class="muted"></span></h2>
       <div class="ai-controls">
+        <label class="small model-choice" title="OWLv2 finds any label you name (zero-shot). A trained model knows only its own labels, but is far more accurate and faster on them.">
+          Model <select id="model-select"></select>
+        </label>
+        <span id="model-note" class="small warn"></span>
         <button id="auto-label" title="Let the model label every new image in the background; you review them afterwards">Auto-label new images</button>
         <button id="suggest" class="primary" title="Ask the model for boxes on this image (S)">AI suggest</button>
         <span id="model-status" class="muted small">Model: checking...</span>
@@ -108,6 +112,7 @@
       left empty, it uses the label's name. Describe what it looks like ("a red blood cell",
       "a handwritten signature"). Suggestions scoring below the threshold are hidden.
     </p>
+    <p id="lm-model-note" class="small"></p>
     <table class="label-table">
       <thead><tr><th>Key</th><th>Colour</th><th>Name</th><th>Prompts (comma-separated)</th><th>Threshold</th><th title="Threshold learned from your reviewed images">Learned</th><th></th></tr></thead>
       <tbody id="lm-rows"></tbody>

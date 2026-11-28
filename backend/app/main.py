@@ -19,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import calibrate, db, export, storage
 from app.autolabel import AutoLabelJob
+from app.models import rtdetr
 from app.models.owlv2 import Owlv2Detector
 from app.prompts import build_prompts, default_prompt, effective_prompts
 from app.prompts import thresholds as label_thresholds
@@ -39,6 +40,36 @@ def get_detector() -> Owlv2Detector:
 
 
 auto_label_job = AutoLabelJob()
+
+# A project with no model chosen uses OWLv2: zero-shot, it works for any label name.
+OWLV2_NAME = Owlv2Detector.name
+
+
+def detector_for(project: dict, owlv2):
+    """The detector a project uses: OWLv2, or the trained model the project chose."""
+    if not project.get("model"):
+        return owlv2
+    try:
+        return rtdetr.trained_detector(project["model"])
+    except KeyError:
+        raise HTTPException(422, f"The project's model '{project['model']}' is not in the models folder")
+
+
+def trained_info(name: str | None) -> dict | None:
+    return next((m for m in rtdetr.list_trained() if m["name"] == name), None)
+
+
+def thresholds_for(project: dict) -> dict[str, float]:
+    """Each label's score threshold for the project's model. A trained model's scores are
+    much higher than OWLv2's, so each model keeps its own: the user's own setting first,
+    else the model's best threshold measured on its validation images, else 0.5."""
+    model = project.get("model")
+    if not model:
+        return label_thresholds(project["labels"])
+    defaults = {c.lower(): t for c, t in ((trained_info(model) or {}).get("thresholds") or {}).items()}
+    return {label["name"]: label["model_thresholds"].get(
+                model, defaults.get(label["name"].lower(), rtdetr.DEFAULT_THRESHOLD))
+            for label in project["labels"]}
 
 
 @asynccontextmanager
@@ -89,7 +120,12 @@ def list_projects() -> list[dict]:
 @app.patch("/api/projects/{project_id}")
 def update_project(project_id: int, body: ProjectUpdate) -> dict:
     require_project(project_id)
-    db.update_project(project_id, body.name, body.ignore_prompts)
+    model = db.UNCHANGED
+    if body.model is not None:   # choose the model for suggestions
+        if body.model != OWLV2_NAME and trained_info(body.model) is None:
+            raise HTTPException(422, f"No model called '{body.model}'")
+        model = None if body.model == OWLV2_NAME else body.model
+    db.update_project(project_id, body.name, body.ignore_prompts, model)
     return db.get_project(project_id)
 
 
@@ -136,7 +172,7 @@ def update_label(label_id: int, body: LabelUpdate) -> dict:
     name = body.name if body.name is not None else label["name"]
     prompts = body.prompts if body.prompts is not None else label["prompts"]
     check_label(project, name, prompts, label_id)
-    db.update_label(label_id, **body.model_dump())
+    db.update_label(label_id, model=project.get("model"), **body.model_dump())   # threshold of the active model
     return db.get_label(label_id)
 
 
@@ -163,7 +199,8 @@ def reorder_labels(project_id: int, body: LabelOrder) -> list[dict]:
 @app.get("/api/projects/{project_id}/threshold-suggestions")
 def threshold_suggestions(project_id: int) -> list[dict]:
     """Per label: the threshold that would have worked best on the images reviewed so far."""
-    return calibrate.suggest_thresholds(require_project(project_id))
+    project = require_project(project_id)
+    return calibrate.suggest_thresholds(project, thresholds_for(project), project.get("model") or OWLV2_NAME)
 
 
 @app.get("/api/projects/{project_id}/label-set")
@@ -316,8 +353,14 @@ def ai_config(project_id: int) -> dict:
     """The prompt and score threshold used for each class, so the page can show them."""
     project = require_project(project_id)
     prompts = build_prompts(project["labels"], project["ignore_prompts"])
+    info = trained_info(project.get("model"))
+    known = {c.lower() for c in info["classes"]} if info else None
     return {
-        "class_thresholds": label_thresholds(project["labels"]),
+        "model": project.get("model") or OWLV2_NAME,
+        "kind": "trained" if info else "zero-shot",
+        # A trained model only knows its own labels; the page warns about the others.
+        "labels_without_model": [c for c in project["classes"] if known is not None and c.lower() not in known],
+        "class_thresholds": thresholds_for(project),
         "prompts": {c: [text for text, target in prompts.items() if target == c] for c in project["classes"]},
         "distractors": [text for text, target in prompts.items() if target is None],
     }
@@ -329,6 +372,7 @@ def create_proposals(image_id: int, body: ProposalRequest,
     image_row = require_image(image_id)
     project = require_project(image_row["project_id"])
     prompts = prompts_for_project(project, body.prompts)
+    model = detector_for(project, model)
 
     with Image.open(storage.image_path(image_id, image_row["file_name"])) as image:
         started = time.perf_counter()
@@ -350,12 +394,19 @@ def model_status(model: Owlv2Detector = Depends(get_detector)) -> dict:
     return {"name": model.name, "loaded": model.loaded, "device": model.device}
 
 
+@app.get("/api/models")
+def list_models() -> list[dict]:
+    """Models a project can use: OWLv2 for any label, plus every trained model in the models folder."""
+    return [{"name": OWLV2_NAME, "kind": "zero-shot", "classes": None, "thresholds": {}}] + rtdetr.list_trained()
+
+
 @app.post("/api/projects/{project_id}/auto-label", status_code=202)
 def start_auto_label(project_id: int, body: AutoLabelRequest,
                      model: Owlv2Detector = Depends(get_detector)) -> dict:
     """Start labelling every new, unlabelled image of the project in the background."""
     project = require_project(project_id)
     prompts = prompts_for_project(project, None)
+    model = detector_for(project, model)
     image_ids = [i["id"] for i in db.list_images(project_id)
                  if i["status"] == "new" and i["annotation_count"] == 0]
     if not image_ids:

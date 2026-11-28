@@ -151,6 +151,8 @@ def test_train_then_predict_end_to_end(dataset_folder, tmp_path):
     assert all(h["train_loss"] > 0 and not math.isnan(h["train_loss"]) for h in history)
     assert (run / "history.png").exists()
     assert json.loads((run / "best" / "classes.json").read_text()) == ["dog", "cat"]
+    thresholds = json.loads((run / "best" / "thresholds.json").read_text())
+    assert set(thresholds) <= {"dog", "cat"} and all(0 < t < 1 for t in thresholds.values())
 
     out = tmp_path / "pred"
     subprocess.run([sys.executable, str(root / "training/predict.py"), "--model", str(run / "best"),

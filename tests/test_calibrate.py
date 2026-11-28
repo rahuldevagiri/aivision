@@ -14,19 +14,20 @@ def client(tmp_path, monkeypatch):
         yield test_client
 
 
-def reviewed_image(project_id, suggestions, final_boxes, status="done"):
+def reviewed_image(project_id, suggestions, final_boxes, status="done", model="owlv2-base"):
     """One image as it looks after review: the model's suggestions and the boxes the user saved.
     suggestions: [(x, score)], final_boxes: [x]. All boxes are 20x20 at (x, 10), label "cell"."""
     image_id = db.add_image(project_id, f"img{len(db.list_images(project_id))}.png", 200, 100)
-    db.replace_pending_proposals(image_id, "test", [
+    db.replace_pending_proposals(image_id, model, [
         {"class_name": "cell", "score": score, "x": x, "y": 10, "w": 20, "h": 20} for x, score in suggestions])
     boxes = [{"class_name": "cell", "x": x, "y": 10, "w": 20, "h": 20} for x in final_boxes]
     db.replace_annotations(image_id, boxes, status)
     return image_id
 
 
-def suggestion_for(project_id):
-    return calibrate.suggest_thresholds(db.get_project(project_id))[0]
+def suggestion_for(project_id, model="owlv2-base"):
+    project = db.get_project(project_id)
+    return calibrate.suggest_thresholds(project, {l["name"]: 0.2 for l in project["labels"]}, model)[0]
 
 
 def test_learns_a_threshold_between_right_and_wrong_scores(client):
@@ -81,3 +82,13 @@ def test_endpoint_lists_every_label(client):
     body = client.get(f"/api/projects/{project_id}/threshold-suggestions").json()
     assert [(r["label"], r["current"], r["enough_history"]) for r in body] == [
         ("cell", 0.2, False), ("nucleus", 0.2, False)]
+
+
+def test_only_the_chosen_models_suggestions_count(client):
+    # A trained model scores far higher than OWLv2: mixing them would give a meaningless threshold.
+    project_id = db.create_project("Cells", ["cell"])
+    for _ in range(10):
+        reviewed_image(project_id, suggestions=[(10, 0.9), (100, 0.6)], final_boxes=[10], model="cells_r18")
+    assert not suggestion_for(project_id, model="owlv2-base")["enough_history"]
+    trained = suggestion_for(project_id, model="cells_r18")
+    assert trained["model"] == "cells_r18" and 0.6 < trained["suggested"] <= 0.9

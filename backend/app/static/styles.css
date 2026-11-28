@@ -165,3 +165,8 @@ body.dropping .canvas-wrap::after {
   position: absolute; inset: 0; display: grid; place-items: center;
   color: #fff; font-size: 20px; background: rgba(37, 99, 235, .25); pointer-events: none;
 }
+
+.model-choice { display: flex; flex-direction: column; gap: 2px; }
+.model-choice select { width: 100%; }
+.warn { color: #b45309; }
+#lm-model-note { color: var(--accent); }

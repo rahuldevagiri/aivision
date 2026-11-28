@@ -31,13 +31,14 @@ def iou_matrix(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.where(union > 0, inter / np.maximum(union, 1e-9), 0.0)
 
 
-def review_history(project_id: int, label_name: str) -> tuple[dict, dict]:
-    """Suggestions and final boxes of one label, on finished images where the model ran."""
+def review_history(project_id: int, label_name: str, model_name: str) -> tuple[dict, dict]:
+    """Suggestions of one model and final boxes of one label, on finished images where the model ran.
+    Only that model's suggestions count: each model has its own score scale."""
     with db.get_conn() as conn:
         rows = conn.execute(
             "SELECT p.image_id, p.x, p.y, p.w, p.h, p.score FROM proposals p JOIN images i ON i.id = p.image_id "
-            "WHERE i.project_id = ? AND i.status = 'done' AND p.class_name = ? AND p.decision != 'pending'",
-            (project_id, label_name)).fetchall()
+            "WHERE i.project_id = ? AND i.status = 'done' AND p.class_name = ? AND p.decision != 'pending' "
+            "AND p.model_name = ?", (project_id, label_name, model_name)).fetchall()
         suggestions = {}
         for r in rows:
             suggestions.setdefault(r["image_id"], []).append(([r["x"], r["y"], r["w"], r["h"]], r["score"]))
@@ -79,13 +80,13 @@ def at_threshold(scores: np.ndarray, correct: np.ndarray, n_boxes: int, threshol
     return {"precision": round(precision, 3), "recall": round(recall, 3), "f1": round(f1, 3)}
 
 
-def suggest_threshold(project_id: int, label: dict) -> dict:
-    suggestions, boxes = review_history(project_id, label["name"])
+def suggest_threshold(project_id: int, label: dict, current: float, model_name: str) -> dict:
+    suggestions, boxes = review_history(project_id, label["name"], model_name)
     scores, correct, n_boxes = match(suggestions, boxes)
     result = {
-        "label_id": label["id"], "label": label["name"], "current": label["threshold"],
+        "label_id": label["id"], "label": label["name"], "model": model_name, "current": current,
         "images": len(suggestions), "boxes": n_boxes, "suggestions": len(scores),
-        "now": at_threshold(scores, correct, n_boxes, label["threshold"]),
+        "now": at_threshold(scores, correct, n_boxes, current),
         "enough_history": n_boxes >= MIN_BOXES and len(scores) >= MIN_SUGGESTIONS,
         "suggested": None, "then": None,
     }
@@ -102,5 +103,7 @@ def suggest_threshold(project_id: int, label: dict) -> dict:
     return result
 
 
-def suggest_thresholds(project: dict) -> list[dict]:
-    return [suggest_threshold(project["id"], label) for label in project["labels"]]
+def suggest_thresholds(project: dict, thresholds: dict[str, float], model_name: str) -> list[dict]:
+    """thresholds: each label's current threshold for this model."""
+    return [suggest_threshold(project["id"], label, thresholds[label["name"]], model_name)
+            for label in project["labels"]]

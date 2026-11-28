@@ -18,6 +18,8 @@ const state = {
   suggesting: false,  // true while waiting for the model
   autoLabelling: false, // true while a background auto-label job runs
   aiConfig: null,     // prompts and thresholds for the open project's classes
+  models: [],         // OWLv2 plus every trained model the server has
+  switchingModel: false, // true while the project changes model: no suggestions meanwhile
   modelReady: false,  // has the server finished loading the model?
 };
 
@@ -232,7 +234,8 @@ async function openImage(index) {
 
 async function suggest() {
   const image = state.images[state.index];
-  if (!image || state.suggesting || state.mode !== "assisted") return;
+  // Not while the model changes: the page reloads the image then and would drop the answer.
+  if (!image || state.suggesting || state.switchingModel || state.mode !== "assisted") return;
   // Save first: accepted boxes must point to proposals the server has stored as
   // decided, because asking again replaces every proposal still pending.
   if (state.dirty && !(await save("in_progress"))) return;
@@ -260,7 +263,56 @@ async function suggest() {
   }
 }
 
+// ---------- which model makes the suggestions ----------
+
+async function loadModels() {
+  state.models = await api("GET", "/api/models").catch(() => []);
+  renderModelSelect();
+}
+
+function renderModelSelect() {
+  const select = $("model-select");
+  select.innerHTML = "";
+  for (const m of state.models ?? []) {
+    const text = m.kind === "zero-shot" ? "OWLv2 (zero-shot, any label)"
+                                        : `${m.name} (trained: ${m.classes.join(", ")})`;
+    select.add(new Option(text, m.name));
+  }
+  select.value = state.project?.model ?? "owlv2-base";
+  select.disabled = !state.project || state.autoLabelling || state.suggesting || state.switchingModel;
+}
+
+async function chooseModel(name) {
+  if (!state.project || state.suggesting) return;
+  state.switchingModel = true;
+  updateAiControls();
+  try {
+    if (state.dirty) await save("in_progress");
+    await api("PATCH", `/api/projects/${state.project.id}`, { model: name });
+    logEvent("model_changed", { model: name });
+    await refreshProject();   // the thresholds belong to the model, so reload them
+    setStatus(`Suggestions now come from ${name}. Press S for new ones.`);
+  } catch (err) {
+    setStatus(`Could not switch model: ${err.message}`, true);
+  } finally {
+    state.switchingModel = false;
+    updateAiControls();
+    renderModelSelect();
+  }
+}
+
+// A trained model only knows its own labels: say which project labels it cannot suggest.
+function renderModelNote() {
+  const missing = state.aiConfig?.labels_without_model ?? [];
+  $("model-note").textContent = missing.length ? `No suggestions for: ${missing.join(", ")} (not in this model)` : "";
+}
+
 async function refreshModelStatus() {
+  if (state.aiConfig?.kind === "trained") {   // small and quick to load: no waiting needed
+    state.modelReady = true;
+    $("model-status").textContent = `Model: ${state.aiConfig.model}, trained on your labels`;
+    return;
+  }
   try {
     const s = await api("GET", "/api/models/status");
     state.modelReady = s.loaded;
@@ -274,7 +326,8 @@ async function refreshModelStatus() {
 
 function updateAiControls() {
   const assisted = state.mode === "assisted";
-  $("suggest").disabled = !assisted || state.suggesting;
+  $("suggest").disabled = !assisted || state.suggesting || state.switchingModel;
+  $("model-select").disabled = !state.project || state.autoLabelling || state.suggesting || state.switchingModel;
   $("suggest").textContent = state.suggesting ? "Thinking..." : "AI suggest";
   $("suggest").title = assisted ? "Ask the model for boxes on this image (S)"
                                 : "Switch Mode to AI-assisted to use suggestions";
@@ -321,6 +374,9 @@ async function loadAiConfig() {
   canvas.afterVisibilityChange();
   renderThresholdHint();
   renderProposalList();
+  renderModelSelect();
+  renderModelNote();
+  refreshModelStatus();
 }
 
 // ---------- auto-label ----------
@@ -623,6 +679,7 @@ $("mode-select").onchange = (e) => {
 };
 $("suggest").onclick = suggest;
 $("auto-label").onclick = startAutoLabel;
+$("model-select").onchange = (e) => { chooseModel(e.target.value); e.target.blur(); };
 $("per-class").onchange = (e) => {
   canvas.setUsePerClass(e.target.checked);
   $("min-score").disabled = e.target.checked;
@@ -656,6 +713,7 @@ $("undo").onclick = () => canvas.undo();
 
 updateAiControls();
 refreshModelStatus();
+loadModels();
 // A job may still be running from before a page reload: keep showing its progress.
 api("GET", "/api/auto-label").then((job) => { if (job.running) watchAutoLabel(); }).catch(() => {});
 // While the model loads in the background (PRELOAD_MODELS=1), keep the status fresh.

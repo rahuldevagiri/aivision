@@ -33,6 +33,7 @@ class ProjectCreate(BaseModel):
 class ProjectUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     ignore_prompts: list[str] | None = None
+    model: str | None = None   # "owlv2-base" or the name of a trained model; left out = unchanged
 
     @field_validator("ignore_prompts")
     @classmethod

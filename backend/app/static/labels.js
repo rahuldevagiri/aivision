@@ -44,6 +44,8 @@ export class LabelManager {
     // Thresholds learned from this project's reviewed images, one per label.
     const learned = await this.api("GET", `/api/projects/${projectId}/threshold-suggestions`).catch(() => []);
     this.learned = Object.fromEntries(learned.map((l) => [l.label_id, l]));
+    // Thresholds belong to the project's model (a trained model scores much higher than OWLv2).
+    this.config = await this.api("GET", `/api/projects/${projectId}/ai-config`).catch(() => null);
     this.render();
   }
 
@@ -51,6 +53,10 @@ export class LabelManager {
     const p = this.project;
     this.el.name.value = p.name;
     this.el.ignore.value = p.ignore_prompts.join(", ");
+    const trained = this.config?.kind === "trained";
+    this.dialog.querySelector("#lm-model-note").textContent = trained
+      ? `Thresholds below are for the trained model "${this.config.model}". Prompts and the ignore list are used by OWLv2 only.`
+      : "Thresholds below are for OWLv2, the zero-shot model.";
     this.el.rows.innerHTML = "";
     p.labels.forEach((label, i) => this.el.rows.appendChild(this.row(label, i)));
     if (p.labels.length === 0) {
@@ -77,7 +83,7 @@ export class LabelManager {
     name.value = label.name;
     prompts.value = label.prompts.join(", ");
     prompts.placeholder = label.name.toLowerCase();   // what is used when left empty
-    threshold.value = label.threshold;
+    threshold.value = this.config?.class_thresholds?.[label.name] ?? label.threshold;
     const url = `/api/labels/${label.id}`;
     color.onchange = () => this.save("PATCH", url, { color: color.value });
     name.onchange = () => this.save("PATCH", url, { name: name.value });

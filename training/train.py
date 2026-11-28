@@ -57,14 +57,21 @@ def split(dataset: CocoDetection, fraction: float, seed: int) -> tuple[list[int]
     return indices[n_val:], indices[:n_val]
 
 
+def fp16_works(device: str) -> bool:
+    """16-bit maths is fast on most GPUs, but GTX 16xx cards (like a GTX 1650) return
+    wrong values with it: the same model scored mAP 0.000 in 16-bit and 0.924 in 32-bit."""
+    return device == "cuda" and "GTX 16" not in torch.cuda.get_device_name(0)
+
+
 @torch.no_grad()
-def validate(model, loader, classes: list[str], device: str) -> dict:
-    """Predict on the validation images and score them with our own mAP code."""
+def validate(model, loader, classes: list[str], device: str, amp: bool = False) -> dict:
+    """Predict on the validation images and score them with our own mAP code.
+    amp=True uses 16-bit maths (faster); only where fp16_works()."""
     model.eval()
     gts, preds = [], []
     for pixels, targets, infos in loader:
         sizes = [(info["width"], info["height"]) for info in infos]
-        with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=device == "cuda"):
+        with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=amp):
             found = predict_batch(model, pixels.to(device), sizes)
         for info, target, size, dets in zip(infos, targets, sizes, found):
             w, h = size
@@ -120,7 +127,9 @@ def main() -> None:
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    amp = device == "cuda" and not args.no_amp
+    amp = fp16_works(device) and not args.no_amp
+    if device == "cuda" and not amp:
+        print("Training in 32-bit: 16-bit is switched off or gives wrong results on this GPU.", flush=True)
 
     train_set = CocoDetection(args.train, augment=True, vertical_flip=args.vertical_flip, seed=args.seed)
     classes = train_set.classes
@@ -172,7 +181,7 @@ def main() -> None:
             if args.max_steps and step >= args.max_steps:
                 break
 
-        result = validate(model, val_loader, classes, device)
+        result = validate(model, val_loader, classes, device, amp)
         history.append({"epoch": epoch, "train_loss": round(float(np.mean(losses)), 4),
                         "lr": round(optimizer.param_groups[1]["lr"], 7),
                         "val_map50": round(result["map50"], 4), "val_map": round(result["map"], 4),
@@ -191,7 +200,13 @@ def main() -> None:
             epochs_without_gain += 1
         if epochs_without_gain >= args.patience or (args.max_steps and step >= args.max_steps):
             break
-    print(f"best validation mAP@[.5:.95] {best:.3f}, model in {args.out / 'best'}", flush=True)
+    # Starting thresholds for the app: each label's best-F1 threshold on the validation images.
+    from thresholds import best_thresholds
+    model = RTDetrForObjectDetection.from_pretrained(args.out / "best").to(device).eval()
+    thresholds = best_thresholds(validate(model, val_loader, classes, device))
+    (args.out / "best" / "thresholds.json").write_text(json.dumps(thresholds, indent=2))
+    print(f"best validation mAP@[.5:.95] {best:.3f}, thresholds {thresholds}, model in {args.out / 'best'}",
+          flush=True)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS projects (
     name        TEXT NOT NULL,
     classes     TEXT NOT NULL DEFAULT '[]',   -- old versions only; labels now live in their own table
     ignore_prompts TEXT NOT NULL DEFAULT '[]', -- look-alikes the model should NOT report, e.g. "a cap"
+    model       TEXT,                         -- trained model used for suggestions; NULL = OWLv2 (zero-shot)
     created_at  TEXT NOT NULL
 );
 
@@ -26,7 +27,8 @@ CREATE TABLE IF NOT EXISTS labels (
     name        TEXT NOT NULL,
     color       TEXT NOT NULL,
     prompts     TEXT NOT NULL DEFAULT '[]',   -- text the model is asked for; empty = "a <name>"
-    threshold   REAL NOT NULL DEFAULT 0.2,    -- suggestions below this score are hidden
+    threshold   REAL NOT NULL DEFAULT 0.2,    -- suggestions below this score are hidden (OWLv2)
+    model_thresholds TEXT NOT NULL DEFAULT '{}', -- the same per trained model: {"model name": 0.55}
     position    INTEGER NOT NULL DEFAULT 0,   -- order in the list, and the number key 1-9
     UNIQUE (project_id, name)
 );
@@ -115,6 +117,10 @@ def init_db() -> None:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
         if "ignore_prompts" not in columns:
             conn.execute("ALTER TABLE projects ADD COLUMN ignore_prompts TEXT NOT NULL DEFAULT '[]'")
+        if "model" not in columns:
+            conn.execute("ALTER TABLE projects ADD COLUMN model TEXT")
+        if "model_thresholds" not in {row["name"] for row in conn.execute("PRAGMA table_info(labels)")}:
+            conn.execute("ALTER TABLE labels ADD COLUMN model_thresholds TEXT NOT NULL DEFAULT '{}'")
         # Older versions kept a project's classes as a JSON list in projects.classes.
         # Turn them into label rows once; the column itself is no longer used.
         for project in conn.execute(
@@ -154,8 +160,15 @@ def get_project(project_id: int) -> dict | None:
         return _project_to_dict(conn, row) if row else None
 
 
-def update_project(project_id: int, name: str | None = None, ignore_prompts: list[str] | None = None) -> None:
+# Marks "leave unchanged", because None is a real value for the model (None = OWLv2).
+UNCHANGED = object()
+
+
+def update_project(project_id: int, name: str | None = None, ignore_prompts: list[str] | None = None,
+                   model=UNCHANGED) -> None:
     with get_conn() as conn:
+        if model is not UNCHANGED:
+            conn.execute("UPDATE projects SET model = ? WHERE id = ?", (model, project_id))
         if name is not None:
             conn.execute("UPDATE projects SET name = ? WHERE id = ?", (name, project_id))
         if ignore_prompts is not None:
@@ -169,10 +182,15 @@ def _labels(conn: sqlite3.Connection, project_id: int) -> list[dict]:
     rows = conn.execute("SELECT * FROM labels WHERE project_id = ? ORDER BY position, id", (project_id,))
     labels = []
     for row in rows:
-        label = dict(row)
-        label["prompts"] = json.loads(label["prompts"])
-        labels.append(label)
+        labels.append(_label_to_dict(row))
     return labels
+
+
+def _label_to_dict(row: sqlite3.Row) -> dict:
+    label = dict(row)
+    label["prompts"] = json.loads(label["prompts"])
+    label["model_thresholds"] = json.loads(label["model_thresholds"])
+    return label
 
 
 def _insert_label(conn: sqlite3.Connection, project_id: int, name: str, color: str | None = None,
@@ -194,11 +212,7 @@ def list_labels(project_id: int) -> list[dict]:
 def get_label(label_id: int) -> dict | None:
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM labels WHERE id = ?", (label_id,)).fetchone()
-    if row is None:
-        return None
-    label = dict(row)
-    label["prompts"] = json.loads(label["prompts"])
-    return label
+    return _label_to_dict(row) if row else None
 
 
 def add_label(project_id: int, name: str, color: str | None = None,
@@ -207,17 +221,26 @@ def add_label(project_id: int, name: str, color: str | None = None,
         return _insert_label(conn, project_id, name, color, prompts, threshold)
 
 
-def update_label(label_id: int, **changes) -> None:
+def update_label(label_id: int, model: str | None = None, **changes) -> None:
     """Change any of name, color, prompts, threshold.
+
+    The threshold belongs to a model: model=None sets OWLv2's, a model name sets that
+    trained model's (their scores differ too much to share one threshold).
 
     Boxes and suggestions store the label's name, so a rename updates them too,
     in the same transaction: no box is ever left pointing to a name that no longer exists.
     """
     with get_conn() as conn:
         old = conn.execute("SELECT * FROM labels WHERE id = ?", (label_id,)).fetchone()
-        for column in ("name", "color", "threshold"):
+        for column in ("name", "color"):
             if changes.get(column) is not None:
                 conn.execute(f"UPDATE labels SET {column} = ? WHERE id = ?", (changes[column], label_id))
+        if changes.get("threshold") is not None:
+            if model is None:
+                conn.execute("UPDATE labels SET threshold = ? WHERE id = ?", (changes["threshold"], label_id))
+            else:
+                per_model = json.loads(old["model_thresholds"]) | {model: changes["threshold"]}
+                conn.execute("UPDATE labels SET model_thresholds = ? WHERE id = ?", (json.dumps(per_model), label_id))
         if changes.get("prompts") is not None:
             conn.execute("UPDATE labels SET prompts = ? WHERE id = ?", (json.dumps(changes["prompts"]), label_id))
         new_name = changes.get("name")
