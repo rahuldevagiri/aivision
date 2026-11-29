@@ -138,6 +138,24 @@ async function createProject() {
   }
 }
 
+// A COCO zip becomes a new project with its labels, images and boxes.
+async function importDataset(file) {
+  if (!file) return;
+  if (state.dirty) await save("in_progress");
+  const form = new FormData();
+  form.append("file", file);
+  setStatus(`Importing ${file.name}...`);
+  try {
+    const result = await api("POST", "/api/projects/import", form);
+    await loadProjects(result.project.id);
+    const skipped = result.skipped.length ? ` Skipped ${result.skipped.length}: ${result.skipped[0].reason}.` : "";
+    setStatus(`Imported ${result.images} image(s) with ${result.boxes} box(es) into "${result.project.name}".${skipped}`);
+    logEvent("dataset_imported", { images: result.images, boxes: result.boxes });
+  } catch (err) {
+    setStatus(`Import failed: ${err.message}`, true);
+  }
+}
+
 // After labels changed: reload the project, keep the open image, and show its
 // boxes again (a renamed label renames its boxes on the server).
 async function refreshProject() {
@@ -327,11 +345,18 @@ async function refreshModelStatus() {
   }
 }
 
+// Button text that changes while the app runs, keeping the button's icon in front of it.
+function setButton(id, icon, text) {
+  const button = $(id);
+  button.innerHTML = `<i class="ti ti-${icon}" aria-hidden="true"></i>`;
+  button.append(text);
+}
+
 function updateAiControls() {
   const assisted = state.mode === "assisted";
   $("suggest").disabled = !assisted || state.suggesting || state.switchingModel;
   $("model-select").disabled = !state.project || state.autoLabelling || state.suggesting || state.switchingModel;
-  $("suggest").textContent = state.suggesting ? "Thinking..." : "AI suggest";
+  setButton("suggest", state.suggesting ? "loader-2" : "wand", state.suggesting ? "Thinking..." : "AI suggest");
   $("suggest").title = assisted ? "Ask the model for boxes on this image (S)"
                                 : "Switch Mode to AI-assisted to use suggestions";
   const shown = canvas.visibleProposals().length;
@@ -341,8 +366,8 @@ function updateAiControls() {
   $("select-all").indeterminate = ticked > 0 && ticked < shown;   // some, not all
   $("accept-selected").disabled = !assisted || ticked === 0;
   $("reject-selected").disabled = !assisted || ticked === 0;
-  $("accept-selected").textContent = ticked ? `Accept selected (${ticked})` : "Accept selected";
-  $("reject-selected").textContent = ticked ? `Reject selected (${ticked})` : "Reject selected";
+  setButton("accept-selected", "check", ticked ? `Accept selected (${ticked})` : "Accept selected");
+  setButton("reject-selected", "x", ticked ? `Reject selected (${ticked})` : "Reject selected");
   // In review, Enter accepts the ticked suggestions, so the button says how many.
   const approving = assisted && ticked > 0;
   $("save-next").textContent = approving ? `Accept ${ticked} & next` : "Save & next";
@@ -351,7 +376,7 @@ function updateAiControls() {
     : "Save and open next image (Enter)";
   const newCount = state.images.filter((img) => img.status === "new" && img.annotation_count === 0).length;
   $("auto-label").disabled = !assisted || state.autoLabelling || newCount === 0;
-  if (!state.autoLabelling) $("auto-label").textContent = `Auto-label new images (${newCount})`;
+  if (!state.autoLabelling) setButton("auto-label", "bolt", `Auto-label new images (${newCount})`);
 }
 
 function renderThresholdHint() {
@@ -404,7 +429,7 @@ async function watchAutoLabel() {
     const job = await api("GET", "/api/auto-label").catch(() => ({ running: false, error: "lost contact" }));
     if (job.total) {
       const perImage = job.done ? ` (${(job.seconds / job.done).toFixed(1)} s per image)` : "";
-      $("auto-label").textContent = `Auto-labelling ${job.done} / ${job.total}...`;
+      setButton("auto-label", "loader-2", `Auto-labelling ${job.done} / ${job.total}...`);
       setStatus(`Auto-labelling ${job.done} of ${job.total} images${perImage}.`);
     }
     if (!job.running) {
@@ -425,6 +450,20 @@ async function watchAutoLabel() {
   }
 }
 
+// A dropdown with every label of the project, coloured like the label, to fix a wrong label
+// in one click. Clicks on it must not also select the row it sits in.
+function labelSelect(current, onPick) {
+  const select = document.createElement("select");
+  select.className = "relabel";
+  select.title = "Change the label";
+  for (const name of state.project?.classes ?? []) select.add(new Option(name, name, false, name === current));
+  if (!(state.project?.classes ?? []).includes(current)) select.add(new Option(current, current, false, true));
+  select.style.color = colorFor(current);
+  select.onclick = (e) => e.stopPropagation();
+  select.onchange = () => { onPick(select.value); select.blur(); };
+  return select;
+}
+
 function renderProposalList() {
   const list = $("proposal-list");
   list.innerHTML = "";
@@ -436,8 +475,8 @@ function renderProposalList() {
     li.innerHTML = `<input type="checkbox" title="Tick to keep (T)" ${ticked ? "checked" : ""}>
                     <span class="swatch dashed" style="border-color:${colorFor(p.class_name)}"></span>
                     <span class="label"></span>
-                    <span class="score">${Math.round(p.score * 100)}%</span>`;
-    li.querySelector(".label").textContent = p.class_name;
+                    <span class="score" style="--pct:${Math.round(p.score * 100)}%">${Math.round(p.score * 100)}%</span>`;
+    li.querySelector(".label").replaceWith(labelSelect(p.class_name, (name) => canvas.relabelProposal(i, name)));
     const box = li.querySelector("input");
     box.onclick = (e) => e.stopPropagation();   // ticking must not also select the row
     box.onchange = () => { canvas.toggleTick(i); box.blur(); };
@@ -556,9 +595,11 @@ function renderImageList() {
   state.images.forEach((img, i) => {
     const li = document.createElement("li");
     li.className = i === state.index ? "active" : "";
-    li.innerHTML = `<span class="dot ${img.status}"></span>
-                    <span class="name"></span>
-                    <span class="count">${img.annotation_count}</span>`;
+    const statusText = { new: "New", review: "To review", in_progress: "In progress", done: "Done" }[img.status] ?? img.status;
+    li.innerHTML = `<img class="thumb" loading="lazy" alt="" src="/api/images/${img.id}/file">
+                    <span class="meta"><span class="name"></span>
+                      <span class="pill ${img.status}">${statusText}</span></span>
+                    <span class="count" title="Boxes">${img.annotation_count}</span>`;
     li.querySelector(".name").textContent = img.file_name;   // textContent: file names are never treated as HTML
     li.onclick = () => openImage(i);
     list.appendChild(li);
@@ -566,6 +607,7 @@ function renderImageList() {
   const done = state.images.filter((img) => img.status === "done").length;
   const review = state.images.filter((img) => img.status === "review").length;
   $("progress").textContent = `${done} / ${state.images.length} done` + (review ? `, ${review} to review` : "");
+  $("progress-bar").style.width = state.images.length ? `${(100 * done) / state.images.length}%` : "0%";
   updateAiControls();
 }
 
@@ -607,8 +649,9 @@ function renderBoxList() {
     li.className = i === canvas.selected ? "active" : "";
     li.innerHTML = `<span class="swatch" style="background:${colorFor(box.class_name)}"></span>
                     <span class="label"></span>
+                    <span class="origin ${box.origin === "model" ? "ai" : "hand"}" title="${box.origin === "model" ? "From the AI" : "Drawn by hand"}">${box.origin === "model" ? "AI" : "hand"}</span>
                     <span class="size">${Math.round(box.w)}×${Math.round(box.h)}</span>`;
-    li.querySelector(".label").textContent = box.class_name;
+    li.querySelector(".label").replaceWith(labelSelect(box.class_name, (name) => canvas.relabelBox(i, name)));
     li.onclick = () => canvas.select(i);
     list.appendChild(li);
   });
@@ -658,6 +701,7 @@ $("project-select").onchange = (e) => openProject(Number(e.target.value));
 $("new-project").onclick = createProject;
 $("manage-labels").onclick = manageLabels;
 $("upload-input").onchange = (e) => { uploadImages(e.target.files); e.target.value = ""; };
+$("import-input").onchange = (e) => { importDataset(e.target.files[0]); e.target.value = ""; };
 
 // Drag image files from the desktop anywhere onto the page to upload them.
 document.addEventListener("dragover", (e) => {

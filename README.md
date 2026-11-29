@@ -32,7 +32,23 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
 ```
 
 Projects, images and trained models are stored in `./data`, the same folder the app uses
-when run without Docker.
+when run without Docker. After pulling new code, rebuild once: `docker compose up --build`.
+
+## Try it in 5 minutes (for graders)
+
+1. `docker compose up`, open http://localhost:8000.
+2. **Import dataset** (top bar) → choose `dataset/Effort_study_B_AI-assisted_coco.zip` from this
+   repository: a project with 20 construction-site photos and their reviewed labels appears.
+3. Look through the images (← →); every box can be moved, resized, relabelled (the label
+   dropdown in the **Boxes** list) or deleted.
+4. **New project** with your own labels (for example `car, person, bicycle`), drop a few of
+   your own photos on the page, set **Mode: AI-assisted** and press **S**: the AI suggests boxes
+   for labels it has never been trained on. Untick or relabel wrong ones, **Enter** accepts.
+5. Optional, the trained models: download `model_bccd_r18.zip` and `model_sh17_r18.zip` from this
+   repository's **Releases** page, unzip both into `data/models/`, restart, and choose them under
+   **AI assistant → Model**. `bccd_r18` needs labels `RBC, WBC, Platelets` and blood smear images
+   (`scripts/bccd_to_coco.py` prepares the public BCCD test set).
+6. **Export** (top bar) as COCO, YOLO or Pascal VOC.
 
 <details>
 <summary>Without Docker (Python 3.11)</summary>
@@ -56,16 +72,19 @@ Set `PRELOAD_MODELS=1` to load the model at start instead of on the first sugges
 | **Auto-label, then review** | One click labels every new image in the background. Each image waits for a person: untick or reject wrong boxes, fix others, Enter accepts the rest. Nothing becomes a label unchecked. |
 | **Thresholds that learn** | From your reviewed images the app measures, per label and per model, which score threshold works best, and offers it with one click. |
 | **Your own trained model** | Fine-tune RT-DETR on an export of your reviewed labels (our own training loop, on Kaggle's free GPU), drop it into `data/models/`, and choose it per project. |
-| **Standard exports** | COCO, YOLO and Pascal VOC, as a zip with the images. |
+| **Fix any label in one click** | Every AI suggestion and every box has a label dropdown: a wrong label is corrected without redrawing (and counted as an edit in the statistics). |
+| **Standard import and export** | Import a COCO dataset zip (from this app, Roboflow, CVAT and others) as a ready project; export COCO, YOLO and Pascal VOC, each as a zip with the images. |
 | **Measured, not assumed** | Every action is logged with time and mode (manual or AI-assisted); the effort study reads that log. |
 
 ### Using it
 
 1. **New project**: name it, add labels now or later (**Labels → Manage**). Example label sets: `templates/`.
+   Or **Import dataset** to start from an existing COCO zip.
 2. **Upload images**, or drop them on the page.
 3. Label by hand: pick a label (**1–9**), drag a box; **Enter** saves and opens the next image.
 4. Or with the AI: set **Mode: AI-assisted**, then **S** for suggestions on this image or
-   **Auto-label new images** for all. Review: untick or **X** wrong ones, **Enter** accepts the ticked ones.
+   **Auto-label new images** for all. Review: untick or **X** wrong ones, pick the right label in a
+   suggestion's dropdown, **Enter** accepts the ticked ones.
 5. **Export** in the top bar.
 
 All keyboard shortcuts are listed in the app's **Shortcuts** panel.
@@ -115,7 +134,7 @@ python scripts/effort_study.py setup / analyse          # effort study, see docs
 ```
 
 Fine-tuning: `training/README.md` and the Kaggle notebook `training/kaggle_finetune.ipynb`.
-Evaluation details: `evaluation/README.md`. Tests (155): `python -m pytest -q`.
+Evaluation details: `evaluation/README.md`. Tests (164): `python -m pytest -q`.
 
 ## How it is built
 
@@ -140,7 +159,7 @@ FastAPI backend ─── SQLite: projects, labels, images, boxes, AI suggestion
 | `dataset/` | The exported annotated dataset (COCO, with images) |
 | `templates/` | Example label sets to import |
 | `notes/`, `docs/` | Findings and failure cases; effort study protocol |
-| `tests/` | 155 automated tests |
+| `tests/` | 164 automated tests |
 
 ## Limitations
 

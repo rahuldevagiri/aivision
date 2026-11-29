@@ -48,6 +48,7 @@ The app itself is not built around any of them.
 | tqdm | Progress bars in the evaluation scripts | MPL-2.0 and MIT |
 | pycocotools | Test only: checks that our mAP matches the official COCO evaluation | BSD-2-Clause |
 | SciPy | Hungarian matching inside RT-DETR's training loss | BSD-3-Clause |
+| Tabler Icons (webfont, via jsDelivr) | Icons in the web page | MIT |
 
 ## Models
 

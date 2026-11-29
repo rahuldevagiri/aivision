@@ -10,14 +10,14 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from app import calibrate, db, export, storage
+from app import calibrate, db, export, importer, storage
 from app.autolabel import AutoLabelJob
 from app.models import rtdetr
 from app.models.owlv2 import Owlv2Detector
@@ -115,6 +115,22 @@ def create_project(body: ProjectCreate) -> dict:
 @app.get("/api/projects")
 def list_projects() -> list[dict]:
     return db.list_projects()
+
+
+@app.post("/api/projects/import", status_code=201)
+async def import_project(file: UploadFile = File(...), name: str | None = Form(None)) -> dict:
+    """Create a project from a COCO dataset zip: images, labels and boxes in one step."""
+    project_name = (name or Path(file.filename or "").stem or "Imported dataset").strip()[:100]
+    handle, temp_path = tempfile.mkstemp(suffix=".zip")
+    try:
+        with os.fdopen(handle, "wb") as out:   # stream to disk: a dataset can be large
+            while chunk := await file.read(1024 * 1024):
+                out.write(chunk)
+        return await run_in_threadpool(importer.import_coco_zip, Path(temp_path), project_name)
+    except importer.ImportError_ as exc:
+        raise HTTPException(422, str(exc))
+    finally:
+        os.unlink(temp_path)
 
 
 @app.patch("/api/projects/{project_id}")

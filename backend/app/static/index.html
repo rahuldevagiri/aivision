@@ -4,107 +4,136 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AnnotateAI</title>
+  <!-- Icons: Tabler Icons (MIT). Every button also has text, so the app works without them. -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header>
-    <strong class="brand">AnnotateAI</strong>
-    <select id="project-select" title="Project"></select>
-    <button id="new-project">New project</button>
-    <label class="button">
-      Upload images
+  <header class="topbar">
+    <div class="brand"><span class="logo">A</span>AnnotateAI</div>
+    <div class="project-picker">
+      <i class="ti ti-folder" aria-hidden="true"></i>
+      <select id="project-select" title="Project"></select>
+    </div>
+    <button id="new-project" class="ghost"><i class="ti ti-plus" aria-hidden="true"></i>New project</button>
+    <label class="button ghost">
+      <i class="ti ti-upload" aria-hidden="true"></i>Upload
       <input id="upload-input" type="file" accept="image/*,.tif,.tiff,.dcm,.dicom,.jfif" multiple hidden>
     </label>
-    <label>
-      Mode
-      <select id="mode-select" title="Recorded with every event for the effort study">
+    <label class="button ghost" title="Create a project from a COCO dataset zip (images and labels), e.g. one exported here or from another tool">
+      <i class="ti ti-file-import" aria-hidden="true"></i>Import dataset
+      <input id="import-input" type="file" accept=".zip,application/zip" hidden>
+    </label>
+    <span class="divider"></span>
+    <label class="mode" title="Recorded with every event for the effort study">
+      <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>
+      <select id="mode-select">
         <option value="manual">Manual</option>
         <option value="assisted">AI-assisted</option>
       </select>
     </label>
-    <span class="group">
+    <span class="group export">
       <select id="export-format" title="Export format">
         <option value="coco">COCO</option>
         <option value="yolo">YOLO</option>
         <option value="voc">Pascal VOC</option>
       </select>
-      <button id="export" title="Download the finished images and their labels as a zip">Export</button>
+      <button id="export" class="secondary" title="Download the finished images and their labels as a zip"><i class="ti ti-download" aria-hidden="true"></i>Export</button>
     </span>
     <span id="status" class="status"></span>
   </header>
 
   <main>
     <aside class="left">
-      <h2>Images <span id="progress" class="muted"></span></h2>
-      <ul id="image-list" class="list"></ul>
+      <section class="card">
+        <h2><i class="ti ti-photo icon-indigo" aria-hidden="true"></i>Images <span id="progress" class="muted"></span></h2>
+        <div class="progress"><div id="progress-bar"></div></div>
+        <ul id="image-list" class="list images"></ul>
+      </section>
     </aside>
 
     <section class="stage">
       <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
       <div class="toolbar">
-        <button id="prev" title="Previous image (←)">← Prev</button>
-        <button id="next" title="Next image (→)">Next →</button>
-        <button id="fit" title="Fit image to view (F)">Fit</button>
-        <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
-        <button id="delete" title="Delete selected box (Del)">Delete</button>
+        <button id="prev" class="icon" title="Previous image (←)"><i class="ti ti-chevron-left" aria-hidden="true"></i>Prev</button>
+        <button id="next" class="icon" title="Next image (→)">Next<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+        <span class="divider"></span>
+        <button id="fit" class="icon" title="Fit image to view (F)"><i class="ti ti-maximize" aria-hidden="true"></i>Fit</button>
+        <button id="undo" class="icon" title="Undo (Ctrl+Z)"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>Undo</button>
+        <button id="delete" class="icon danger" title="Delete selected box (Del)"><i class="ti ti-trash" aria-hidden="true"></i>Delete</button>
         <span class="spacer"></span>
-        <button id="save" title="Save (Ctrl+S)">Save</button>
+        <button id="save" class="secondary" title="Save (Ctrl+S)"><i class="ti ti-device-floppy" aria-hidden="true"></i>Save</button>
         <button id="save-next" class="primary" title="Save and open next image (Enter)">Save &amp; next</button>
       </div>
     </section>
 
     <aside class="right">
-      <h2>AI suggestions <span id="proposal-count" class="muted"></span></h2>
-      <div class="ai-controls">
-        <label class="small model-choice" title="OWLv2 finds any label you name (zero-shot). A trained model knows only its own labels, but is far more accurate and faster on them.">
-          Model <select id="model-select"></select>
-        </label>
-        <span id="model-note" class="small warn"></span>
-        <button id="auto-label" title="Let the model label every new image in the background; you review them afterwards">Auto-label new images</button>
-        <button id="suggest" class="primary" title="Ask the model for boxes on this image (S)">AI suggest</button>
-        <span id="model-status" class="muted small">Model: checking...</span>
-        <label class="small check" title="Use each label's own threshold, set in Labels, Manage">
-          <input id="per-class" type="checkbox" checked> Per-label thresholds
-        </label>
-        <span id="threshold-hint" class="muted small"></span>
-        <label class="small" title="Hide suggestions the model is less sure about">
-          Min confidence <output id="min-score-value">0.20</output>
-          <input id="min-score" type="range" min="0.01" max="0.9" step="0.01" value="0.2" disabled>
-        </label>
-      </div>
-      <div class="selection-bar">
-        <label class="small check" title="Tick or untick every suggestion shown">
-          <input id="select-all" type="checkbox"> Select all
-        </label>
-        <div class="buttons">
-          <button id="accept-selected" title="Accept the ticked suggestions">Accept selected</button>
-          <button id="reject-selected" title="Reject the ticked suggestions">Reject selected</button>
+      <section class="card ai">
+        <h2><i class="ti ti-sparkles icon-violet" aria-hidden="true"></i>AI assistant</h2>
+        <div class="ai-controls">
+          <label class="small model-choice" title="OWLv2 finds any label you name (zero-shot). A trained model knows only its own labels, but is far more accurate and faster on them.">
+            Model <select id="model-select"></select>
+          </label>
+          <span id="model-note" class="small warn"></span>
+          <div class="ai-buttons">
+            <button id="suggest" class="primary" title="Ask the model for boxes on this image (S)"><i class="ti ti-wand" aria-hidden="true"></i>AI suggest</button>
+            <button id="auto-label" class="secondary" title="Let the model label every new image in the background; you review them afterwards"><i class="ti ti-bolt" aria-hidden="true"></i>Auto-label new images</button>
+          </div>
+          <span id="model-status" class="muted small">Model: checking...</span>
+          <label class="small check" title="Use each label's own threshold, set in Labels, Manage">
+            <input id="per-class" type="checkbox" checked> Per-label thresholds
+          </label>
+          <span id="threshold-hint" class="muted small"></span>
+          <label class="small" title="Hide suggestions the model is less sure about">
+            Min confidence <output id="min-score-value">0.20</output>
+            <input id="min-score" type="range" min="0.01" max="0.9" step="0.01" value="0.2" disabled>
+          </label>
         </div>
-      </div>
-      <ul id="proposal-list" class="list"></ul>
+      </section>
 
-      <h2 class="with-button">Labels <button id="manage-labels" class="small-button" title="Add, rename, recolour or delete labels, and set what the AI looks for">Manage</button></h2>
-      <div id="class-list" class="classes"></div>
-      <h2>Boxes <span id="box-count" class="muted">0</span></h2>
-      <ul id="box-list" class="list"></ul>
-      <details class="help" open>
-        <summary>Shortcuts</summary>
+      <section class="card">
+        <h2><i class="ti ti-list-check icon-pink" aria-hidden="true"></i>Suggestions <span id="proposal-count" class="muted"></span></h2>
+        <div class="selection-bar">
+          <label class="small check" title="Tick or untick every suggestion shown">
+            <input id="select-all" type="checkbox"> Select all
+          </label>
+          <div class="buttons">
+            <button id="accept-selected" class="success" title="Accept the ticked suggestions"><i class="ti ti-check" aria-hidden="true"></i>Accept selected</button>
+            <button id="reject-selected" class="danger-soft" title="Reject the ticked suggestions"><i class="ti ti-x" aria-hidden="true"></i>Reject selected</button>
+          </div>
+        </div>
+        <ul id="proposal-list" class="list"></ul>
+      </section>
+
+      <section class="card">
+        <h2 class="with-button"><span><i class="ti ti-tags icon-amber" aria-hidden="true"></i>Labels</span>
+          <button id="manage-labels" class="small-button" title="Add, rename, recolour or delete labels, and set what the AI looks for"><i class="ti ti-settings" aria-hidden="true"></i>Manage</button></h2>
+        <div id="class-list" class="classes"></div>
+      </section>
+
+      <section class="card">
+        <h2><i class="ti ti-square-dashed icon-teal" aria-hidden="true"></i>Boxes <span id="box-count" class="badge">0</span></h2>
+        <ul id="box-list" class="list"></ul>
+      </section>
+
+      <details class="card help">
+        <summary><i class="ti ti-keyboard" aria-hidden="true"></i>Keyboard shortcuts</summary>
         <p><b>Drag</b> draw a box · <b>Click</b> select · <b>Drag selected</b> move · <b>Corners</b> resize</p>
-        <p><b>1–9</b> class · <b>Del</b> delete · <b>Ctrl+Z</b> undo · <b>Esc</b> deselect</p>
+        <p><b>1–9</b> label · <b>Del</b> delete · <b>Ctrl+Z</b> undo · <b>Esc</b> deselect</p>
         <p><b>Wheel</b> zoom · <b>Space/right drag</b> pan · <b>F</b> fit</p>
         <p><b>Drop files</b> on the page to upload (JPEG, PNG, WebP, BMP, GIF, TIFF, DICOM)</p>
         <p><b>Enter</b> save &amp; next · <b>Ctrl+S</b> save · <b>← →</b> switch image</p>
         <p><b>S</b> AI suggest · <b>Tab</b> next suggestion · <b>A</b> accept · <b>X/Del</b> reject · <b>Shift+A</b> accept all · <b>Double-click</b> accept</p>
         <p><b>Tick boxes</b> choose suggestions (all ticked at first) · <b>T</b> or <b>Ctrl+click</b> tick one</p>
-        <p><b>Review</b>: untick or reject (X) the wrong ones, then <b>Enter</b> accepts the ticked ones</p>
+        <p><b>Wrong label?</b> Pick the right one in the dropdown of the suggestion or box</p>
       </details>
     </aside>
   </main>
 
   <dialog id="label-dialog">
     <form method="dialog" class="dialog-head">
-      <h2>Project and labels</h2>
-      <button value="close">Close</button>
+      <h2><i class="ti ti-tags icon-amber" aria-hidden="true"></i>Project and labels</h2>
+      <button value="close" class="secondary">Close</button>
     </form>
     <label class="field">Project name <input id="lm-project-name" maxlength="100"></label>
     <p class="muted small">
@@ -119,17 +148,17 @@
     </table>
     <div class="lm-add">
       <input id="lm-new-name" maxlength="60" placeholder="New label name, e.g. car">
-      <button id="lm-add" class="primary">Add label</button>
+      <button id="lm-add" class="primary"><i class="ti ti-plus" aria-hidden="true"></i>Add label</button>
     </div>
     <label class="field">
       Ignore: look-alikes the AI should not report (comma-separated)
       <input id="lm-ignore" placeholder="e.g. a toy car, a drawing of a car">
     </label>
     <div class="lm-actions">
-      <label class="button" title="Add labels from a label set file (.json)">
-        Import label set <input id="lm-import" type="file" accept=".json,application/json" hidden>
+      <label class="button secondary" title="Add labels from a label set file (.json)">
+        <i class="ti ti-file-import" aria-hidden="true"></i>Import label set <input id="lm-import" type="file" accept=".json,application/json" hidden>
       </label>
-      <button id="lm-export" title="Save this label set as a file to reuse in another project">Export label set</button>
+      <button id="lm-export" class="secondary" title="Save this label set as a file to reuse in another project"><i class="ti ti-file-export" aria-hidden="true"></i>Export label set</button>
       <span id="lm-message" class="small"></span>
     </div>
   </dialog>

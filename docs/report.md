@@ -1,0 +1,222 @@
+# Report material: AnnotateAI
+
+A living collection of everything the report needs, in the order of the brief's sections.
+Each claim names the file it comes from, so numbers can be checked and figures copied.
+Write the report from this; keep adding to it as the project changes.
+
+Brief sections: problem and users · features · architecture · models and fine-tuning ·
+evaluation with failure cases · limitations · references.
+
+---
+
+## 1. Problem and users
+
+**Problem.** Object detection needs labelled boxes, and drawing them by hand is slow:
+in our own study, 54 seconds per image and 15 seconds per box. Ready-made AI can propose
+boxes, but it is wrong in ways that depend on the domain, so a person must stay in charge.
+
+**Users.** Anyone who needs bounding-box labels for their own images and labels:
+researchers and students building datasets (e.g. PPE on construction sites, cells in
+microscopy, vehicles in aerial photos), and small teams without a labelling budget.
+
+**Scope set by the course.** General-purpose (any image domain, user-defined labels, no
+hard-coded dataset), at least one model assisting inside the app, standard export,
+evaluation of model quality and of effort saved, own code (no wrapped annotation tool,
+no cloud AI API; pretrained models downloaded and run locally).
+
+**Goal in one sentence.** Label faster without losing quality, on any domain, with the
+AI as an assistant whose every box a person reviews.
+
+---
+
+## 2. Features (with why each matters)
+
+| Feature | What it does | Why |
+|---|---|---|
+| Any domain | Uploads JPEG, PNG, WebP, BMP, GIF, TIFF, 16-bit/float, DICOM; converted once to viewable 8-bit (contrast-stretched), EXIF rotation fixed, huge images scaled | Microscopy, medical, aerial and scanned images are not 8-bit JPEGs |
+| User-defined labels | Per project: add, rename (boxes follow), recolour, reorder, delete; label sets import/export as JSON | Professor's scope change: no labels in code |
+| Zero-shot AI (OWLv2) | Suggests boxes for any label name, no training; optional prompt per label and ignore list for look-alikes | Helps from the first image of a new domain |
+| Auto-label + review | Labels all new images in the background; each image waits for a person: tick, untick, reject, relabel, accept | Human in the loop: nothing becomes a label unchecked |
+| One-click relabel | Label dropdown on every suggestion and box | A wrong AI label is fixed without redrawing; counted as "edited" |
+| Learned thresholds | Per label and per model, the best-F1 threshold from the user's own reviewed images, offered with one click | Replaces hand-tuning; adapts to each domain and model |
+| Own trained model | Fine-tune RT-DETR on an export (own training loop), choose it per project | Fixes domains where zero-shot fails |
+| Import / export | Import COCO zips (this app, Roboflow, CVAT); export COCO, YOLO, Pascal VOC with images | Standard formats in and out |
+| Telemetry | Every action logged with time and mode | Makes the effort study possible |
+| One-command run | `docker compose up` (CPU), GPU variant | Reproducible grading |
+
+Design (style B): light, colourful workspace; thumbnails with status pills; AI panel;
+keyboard shortcuts for everything (S suggest, A accept, X reject, Enter accept and next).
+
+Screenshots to take for the report: annotation screen with AI suggestions; label manager
+with the Learned column; auto-label review (purple "To review" pills); model choice.
+
+---
+
+## 3. Architecture
+
+```
+Browser: HTML, CSS, JavaScript (canvas drawing, no framework)
+   │  JSON over HTTP
+FastAPI backend ── SQLite (projects, labels, images, boxes, AI suggestions + review decisions, events)
+   ├── OWLv2 detector (zero-shot)         ┐ same interface: detect(image, prompts)
+   └── RT-DETR detector (fine-tuned)      ┘
+Offline: training/ (own loop, Kaggle T4) · evaluation/ (own metrics) · scripts/ (datasets, effort study)
+```
+
+Choices and reasons:
+- **FastAPI + plain JS, no UI framework**: small, fast, every line our own (course rule).
+- **SQLite**: one file, transactions keep boxes and AI decisions consistent; no server to run.
+- **Suggestions stored separately from labels**, each with a decision (pending, accepted,
+  edited, rejected): makes acceptance rates and learned thresholds measurable.
+- **Image conversion at upload**: browser, model and stored boxes always see the same pixels.
+- **Docker**: CPU by default (any grader machine), optional GPU file; data in `./data`.
+
+Tests: 164 automated tests (`python -m pytest -q`), incl. metric agreement with pycocotools,
+export → import round trip, a tiny random RT-DETR running the full training pipeline.
+
+---
+
+## 4. Models and fine-tuning
+
+| | OWLv2 | RT-DETR-R18 |
+|---|---|---|
+| Checkpoint | `google/owlv2-base-patch16-ensemble` | `PekingU/rtdetr_r18vd` |
+| Paper | Minderer et al., NeurIPS 2023 | Zhao et al., CVPR 2024 |
+| Size | 620 MB, ~155 M parameters | 81 MB, ~20 M parameters |
+| Pretrained on | Web image-text data + detection data | COCO 2017 (80 classes) |
+| Role | Zero-shot suggestions for any label | Fine-tuned project model |
+| Speed (GTX 1650 / CPU in Docker) | ~1 s / ~13 s per image | 0.075 s / 0.7-0.8 s per image |
+
+**Our own code around OWLv2**: prompts from labels; decoding (sigmoid scores, boxes from the
+padded square, every label scores every patch, ignore prompts, NMS, max 100 per label).
+
+**Fine-tuning (our own loop, `training/train.py`)**: augmentation (flips, crop-and-zoom,
+colour), AdamW with lower backbone LR, warm-up + cosine schedule, mixed precision (off on
+GTX 16xx, which computes wrong values in fp16: mAP 0.000 vs 0.924 in fp32), gradient
+clipping 0.1, validation mAP every epoch with our metrics, early stopping, best-F1
+thresholds saved with the model. From the library only: the network and its matching loss.
+Trained on Kaggle (T4): BCCD 10 min (best epoch 29 of 49), SH17 68 min (30 epochs).
+
+Not used, and why: YOLO/Ultralytics (complete framework = course rule; AGPL); OWLv2
+example-box queries (measured worse than text, see 5.5); SAM (not built: future work).
+
+---
+
+## 5. Evaluation
+
+All metrics by our own code (`evaluation/metrics.py`); matches pycocotools to 6 decimals
+(`tests/test_metrics.py`). mAP@0.5 unless stated.
+
+### 5.1 Zero-shot on three domains, no tuning (`results/cross_domain/summary.md`)
+
+| Domain | Images | Labels | Prompts | mAP@0.5 | mAP@[.5:.95] |
+|---|---:|---:|---|---:|---:|
+| Construction sites (SH17) | 500 | 6 | plain names | **0.736** | 0.445 |
+| Street and everyday (COCO val2017) | 300 | 80 | plain names | **0.659** | 0.464 |
+| Blood smear microscopy (BCCD) | 72 | 3 | plain names ("RBC") | 0.099 | 0.041 |
+| Blood smear microscopy (BCCD) | 72 | 3 | plain words ("a red blood cell") | 0.220 | 0.106 |
+
+Per label (SH17, plain names): person 0.795, head 0.620, helmet 0.830, vest 0.698,
+gloves 0.706, glasses 0.770. BCCD (plain words): RBC 0.450, WBC 0.208, platelets 0.001.
+
+### 5.2 Fine-tuning on reviewed labels (`results/finetuned/`)
+
+| Test set | Zero-shot | Fine-tuned RT-DETR-R18 |
+|---|---:|---:|
+| BCCD, 72 images (205 training images) | 0.220 | **0.924** (rerun 0.927) |
+| — RBC / WBC / platelets | 0.450 / 0.208 / 0.001 | 0.874 / 0.986 / 0.912 |
+| SH17, 500 images (3000 training images) | **0.736** | 0.679 |
+| — person / head | 0.795 / 0.620 | **0.873 / 0.870** |
+| — helmet / vest / gloves / glasses | **0.830 / 0.698 / 0.706 / 0.770** | 0.758 / 0.564 / 0.448 / 0.562 |
+
+Reading: fine-tuning pays off where zero-shot fails (BCCD +0.70); where zero-shot already
+works, 3000 images help frequent labels and hurt rare, small ones. Reproducible (0.924 vs 0.927).
+Figures: `runs/*/history.png` (not in git; from the Kaggle zip), `results/finetuned/*/pr_curves.png`.
+
+### 5.3 Effort study (`results/effort_study/summary.md`, protocol `docs/effort_study.md`)
+
+One annotator, 40 SH17 images not used for tuning, two sets with equal difficulty (71 vs 72 boxes).
+
+| | Manual | AI-assisted |
+|---|---:|---:|
+| Seconds per image (mean / median) | 54.3 / 41.9 | **22.9 / 12.6** |
+| Seconds per true box | 15.3 | **6.4** |
+| Actions per image | 7.5 | **2.1** |
+| Final boxes from the AI | 0% | 79.5% |
+| F1 vs SH17 labels | 0.74 | **0.84** |
+| Mean IoU of correct boxes | 0.806 | 0.829 |
+
+AI-assisted took **42% of the manual time** (95% bootstrap 22%-74%). Order effect checked:
+no practice effect in the manual set (54.5 → 54.0 s), same result against its practised half.
+Outlier B01 (132 s) = one-time auto-label wait; without it 17.1 s per image.
+Figure: `results/effort_study/time_per_image.png`.
+
+### 5.4 Learned thresholds (`notes/failure_cases.md`, `evaluation/experiments/calibration_check.py`)
+
+After 60 reviewed SH17 images: person 0.11 (full evaluation 0.14), head 0.06 (0.06),
+gloves 0.25 (0.20); recall person 46% → 92%, head 20% → 78%. Rare labels (<8 boxes):
+correctly "not enough history".
+
+### 5.5 Design experiments that changed the app (`notes/failure_cases.md`)
+
+| Experiment | Result | Decision |
+|---|---|---|
+| Hand-written prompts vs plain names (SH17) | 0.607 vs **0.736**; "a human head" 0.40 vs "head" 0.62 | Plain names by default; old template kept as ablation |
+| Ignore list ablation | costs only 0.009 | Optional per project |
+| One label per patch vs every label scores every patch | SH17 0.599/0.598, COCO 0.651/0.657, BCCD 0.067/**0.122** (RBC 0.000 → 0.164) | Independent labels by default |
+| Cut-off 0.05 vs 0.01 (BCCD) | RBC 0.164 → **0.486** (right boxes score ~0.01) | App asks down to 0.01, max 100 per label |
+| Example box instead of text (SH17, other images) | person 0.43 vs text **0.85** | No "find similar" button |
+| Example box, same image / BCCD | 0.13 vs **0.76**; RBC 0.23 vs **0.48** | Same |
+
+### 5.6 Failure cases (with pictures for the report)
+
+| Case | Evidence | Cause |
+|---|---|---|
+| Cap and head wrap taken for hard hats (0.67, 0.62) | `results/owlv2_zero_shot/failure_cap_as_helmet.jpg` | Shape resembles a helmet |
+| Small distant heads missed | head recall by width: <2% 0.15, >10% 0.72 | Below the 16 px patch size |
+| Red blood cells labelled "white blood cell" | BCCD analysis, `notes/failure_cases.md` | Web-trained concepts; labels compete |
+| Platelets never found zero-shot | BCCD 0.001 | Nothing like them in web photos |
+| Trees from above not found (best 0.18) | `results/geospatial_demo/owlv2_aerial_overlays.jpg` | Overhead shape unlike "tree" in photos |
+| Roads as large boxes | same image | Long thin objects suit masks, not boxes |
+| Bright shirts as vests, nested glove boxes, bare hands as gloves | first experiments, `notes/failure_cases.md` | Colour bias; NMS limits |
+| GTX 1650 wrong in fp16 | mAP 0.000 vs 0.924 | Hardware; fp16 switched off there |
+
+### 5.7 Geospatial check, visual only (`results/geospatial_demo/`)
+
+OpenAerialMap, 8 views, CC BY 4.0: cars found on city streets (21, best 0.50), buildings
+found; trees not found with any prompt; roads as large boxes.
+
+---
+
+## 6. Limitations and future work
+
+- Zero-shot fails far from web photos (microscopy, overhead trees): review and fine-tuning must carry it.
+- Effort study: one annotator, 20 images per set, one domain (wide interval 22-74%).
+- One model per project, although the best model differs per label (SH17: RT-DETR for person/head, OWLv2 for the rest).
+- Boxes only: polygons are imported/exported but cannot be drawn (SAM click-to-segment = future work).
+- No user accounts yet; public deployment (Hugging Face Spaces) planned.
+- SH17 labels are themselves incomplete; quality numbers measure agreement with SH17.
+- CPU-only Docker is slow for OWLv2 (~13 s per image).
+
+---
+
+## 7. References (full list in `REFERENCES.md`)
+
+Models: OWLv2 (Minderer et al. 2023), RT-DETR (Zhao et al. 2024).
+Datasets: SH17 (Ahmad & Rahimi 2024, CC BY-NC-SA 4.0), COCO (Lin et al. 2014), BCCD (MIT),
+OpenAerialMap (CC BY 4.0). Libraries: PyTorch, Transformers, FastAPI, Pillow, pydicom,
+NumPy, SciPy, Matplotlib, pycocotools (test only), Tabler Icons.
+Exported dataset in `dataset/`: CC BY-NC-SA 4.0 (from SH17).
+
+---
+
+## 8. Deliverables checklist
+
+- [x] App: upload, label, AI assistance, export (COCO/YOLO/VOC)
+- [x] Evaluation: mAP/IoU on 3 domains, fine-tuning, failure cases
+- [x] Effort study: manual vs assisted
+- [x] Repo: README, `docker compose up`, evaluation scripts, tests
+- [x] Exported dataset with images (`dataset/`)
+- [ ] GitHub Release with the two model zips; professor added as collaborator
+- [ ] Report (from this file)
+- [ ] Demo video: upload → AI-assisted labelling → correction (relabel, reject) → export

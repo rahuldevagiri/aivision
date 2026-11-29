@@ -101,6 +101,26 @@ export class AnnotationCanvas {
     this.onChange("box_deleted");
   }
 
+  // Change the label of any suggestion or box straight from the side lists, without
+  // selecting it first. A relabelled suggestion counts as "edited" when accepted.
+  relabelProposal(index, className) {
+    const p = this.proposals[index];
+    if (!p || p.class_name === className) return;
+    this.saveHistory();
+    p.class_name = className;
+    this.draw();
+    this.onChange("proposal_relabelled", { proposal_id: p.id, to: className });
+  }
+
+  relabelBox(index, className) {
+    const box = this.boxes[index];
+    if (!box || box.class_name === className) return;
+    this.saveHistory();
+    box.class_name = className;
+    this.draw();
+    this.onChange("box_relabelled", { to: className });
+  }
+
   setClassOfSelected(className) {
     const p = this.proposals[this.selectedProposal];
     if (p) {
