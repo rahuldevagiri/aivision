@@ -1,7 +1,7 @@
 """Fine-tune RT-DETR on any COCO-format dataset, with our own training loop.
 
-The pretrained RT-DETR (Hugging Face, Apache 2.0) brings what it learned on COCO
-and Objects365. Its classification layer is replaced to fit the project's labels,
+The pretrained RT-DETR (Hugging Face, Apache 2.0) brings what it learned on COCO 2017
+(80 everyday classes). Its classification layer is replaced to fit the project's labels,
 then the whole network is trained further on the reviewed boxes.
 
 Ours: data loading and augmentation (data.py), this loop (learning-rate schedule,

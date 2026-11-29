@@ -24,6 +24,11 @@ The app itself is not built around any of them.
   Used: the official test split, 72 images, classes RBC, WBC, Platelets
   (`scripts/bccd_to_coco.py`). Domain: blood smear microscopy.
 
+- OpenAerialMap (https://openaerialmap.org), aerial and drone imagery, CC BY 4.0.
+  Used: 8 views from 4 scenes for a visual geospatial check (`results/geospatial_demo/`);
+  every scene and its provider are listed in `results/geospatial_demo/SOURCES.md`.
+  Domain: aerial images.
+
 ## Libraries
 
 | Library | Used for | License |
@@ -52,5 +57,5 @@ The app itself is not built around any of them.
 
 - **RT-DETR** (`PekingU/rtdetr_r18vd`): Zhao, Y., Lv, W., Xu, S., et al. (2024).
   DETRs Beat YOLOs on Real-time Object Detection. *CVPR 2024*. arXiv:2304.08069. License: Apache 2.0.
-  Pretrained on COCO and Objects365; fine-tuned with our own training loop (`training/train.py`)
+  Pretrained on COCO 2017 (80 classes); fine-tuned with our own training loop (`training/train.py`)
   on reviewed boxes. Weights from Hugging Face, trained on Kaggle, run locally.

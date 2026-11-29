@@ -252,7 +252,7 @@ rests on only 3 targets. The decision from step 3 stands: no "find similar" butt
 
 ## Fine-tuning closes the gap where zero-shot failed (step 5)
 
-RT-DETR-R18 (`PekingU/rtdetr_r18vd`, pretrained on COCO + Objects365) fine-tuned with
+RT-DETR-R18 (`PekingU/rtdetr_r18vd`, pretrained on COCO 2017) fine-tuned with
 our own loop (`training/train.py`) on Kaggle (Tesla T4): BCCD train split (205 images),
 best epoch chosen on the val split (87), scored on the same 72 test images as the
 zero-shot runs. Early stopping ended training at epoch 49 of 80 (best: epoch 29), 10 minutes.

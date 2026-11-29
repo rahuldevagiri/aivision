@@ -12,7 +12,7 @@ next images better than the zero-shot model could.
 | `kaggle_finetune.ipynb` | The notebook for Kaggle's free GPU: BCCD and SH17, start to finish |
 
 Model: RT-DETR-R18 (`PekingU/rtdetr_r18vd` on Hugging Face, Apache 2.0, 81 MB),
-pretrained on COCO and Objects365. Its label layer is replaced to fit the project's
+pretrained on COCO 2017 (80 everyday classes). Its label layer is replaced to fit the project's
 labels. The network and its matching loss come from Hugging Face Transformers;
 everything around them is ours.
 
