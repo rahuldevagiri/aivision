@@ -1,6 +1,7 @@
 # Start the app with one command:   docker compose up
 # Then open http://localhost:8000
-# The first start downloads the OWLv2 model (620 MB) into the "model-cache" volume.
+# The first start downloads OWLv2 (620 MB) and SAM (375 MB) into the "model-cache" volume.
+# OWLv2 is loaded at start; SAM is loaded the first time someone uses Smart select.
 services:
   app:
     build: .

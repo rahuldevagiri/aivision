@@ -17,7 +17,10 @@ class FakeSam:
     loaded = True
 
     def __init__(self):
-        self.calls, self.empty = [], False
+        self.calls, self.empty, self.prepared = [], False, []
+
+    def prepare(self, image, key):
+        self.prepared.append((key, image.size))
 
     def segment(self, image, key, points=(), box=None):
         self.calls.append({"key": key, "points": [tuple(p) for p in points], "box": box, "size": image.size})
@@ -108,3 +111,15 @@ def test_model_that_cannot_load_gives_a_clear_message(client, fake):
     fake.segment = broken
     response = client.post(f"/api/images/{image_id(client)}/segment", json={"points": [[1, 1, 1]]})
     assert response.status_code == 503 and "Not enough memory" in response.json()["detail"]
+
+
+def test_prepare_runs_the_encoder_in_the_background(client, fake):
+    iid = image_id(client)
+    assert client.post(f"/api/images/{iid}/sam/prepare").status_code == 202
+    import time
+    for _ in range(50):
+        if fake.prepared:
+            break
+        time.sleep(0.05)
+    assert fake.prepared == [(iid, (100, 50))]
+    assert client.post("/api/images/999/sam/prepare").status_code == 404

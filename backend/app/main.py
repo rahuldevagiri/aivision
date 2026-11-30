@@ -95,9 +95,13 @@ def thresholds_for(project: dict) -> dict[str, float]:
 async def lifespan(app: FastAPI):
     db.init_db()
     if os.environ.get("PRELOAD_MODELS") == "1":
-        # Load the model in the background so the first "AI suggest" click is fast,
-        # without making the server wait before it accepts requests.
-        threading.Thread(target=detector.load, daemon=True).start()
+        # Load OWLv2 in the background so the first "AI suggest" click is fast, without making
+        # the server wait before it accepts requests. SAM is only downloaded, not loaded: it costs
+        # memory only once someone uses Smart select.
+        def preload():
+            detector.load()
+            segmenter.fetch()
+        threading.Thread(target=preload, daemon=True).start()
     yield
 
 
@@ -454,6 +458,44 @@ def segment(image_id: int, body: SegmentRequest, sam: SamSegmenter = Depends(get
 @app.get("/api/sam/status")
 def sam_status(sam: SamSegmenter = Depends(get_segmenter)) -> dict:
     return {"name": sam.name, "loaded": sam.loaded, "device": sam.device}
+
+
+# Images waiting for SAM's encoder. Only the newest request counts: flipping through ten images
+# must not queue ten slow encodings on a CPU.
+sam_prepare = {"busy": False, "next": None}
+sam_prepare_lock = threading.Lock()
+
+
+def _prepare_worker(sam) -> None:
+    while True:
+        with sam_prepare_lock:
+            image_id = sam_prepare["next"]
+            sam_prepare["next"] = None
+            if image_id is None:
+                sam_prepare["busy"] = False
+                return
+        image_row = db.get_image(image_id)
+        if image_row is None:
+            continue
+        try:
+            with Image.open(storage.image_path(image_id, image_row["file_name"])) as image:
+                sam.prepare(image, image_id)
+        except Exception as exc:   # e.g. not enough memory: the click will report it
+            print(f"SAM could not prepare image {image_id}: {exc}")
+
+
+@app.post("/api/images/{image_id}/sam/prepare", status_code=202)
+def sam_prepare_image(image_id: int, sam: SamSegmenter = Depends(get_segmenter)) -> dict:
+    """Start SAM's image encoder in the background for this image (the page calls this when an
+    image is open with Smart select on), so the user's first click does not wait for it."""
+    require_image(image_id)
+    with sam_prepare_lock:
+        sam_prepare["next"] = image_id
+        start = not sam_prepare["busy"]
+        sam_prepare["busy"] = True
+    if start:
+        threading.Thread(target=_prepare_worker, args=(sam,), daemon=True).start()
+    return {"image_id": image_id}
 
 
 @app.post("/api/sam/load", status_code=202)

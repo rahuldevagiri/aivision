@@ -74,7 +74,7 @@ Choices and reasons:
 - **Image conversion at upload**: browser, model and stored boxes always see the same pixels.
 - **Docker**: CPU by default (any grader machine), optional GPU file; data in `./data`.
 
-Tests: 184 automated tests (`python -m pytest -q`), incl. metric agreement with pycocotools,
+Tests: 185 automated tests (`python -m pytest -q`), incl. metric agreement with pycocotools,
 export → import round trip, a tiny random RT-DETR running the full training pipeline.
 
 ---
@@ -88,7 +88,7 @@ export → import round trip, a tiny random RT-DETR running the full training pi
 | Size | 620 MB, ~155 M parameters | 81 MB, ~20 M parameters | 375 MB, ~94 M parameters |
 | Pretrained on | Web image-text data + detection data | COCO 2017 (80 classes) | SA-1B (11 M images, 1.1 B masks) |
 | Role | Zero-shot suggestions for any label | Fine-tuned project model | Outline of what the user clicks/boxes |
-| Speed (GTX 1650 / CPU in Docker) | ~1 s / ~13 s per image | 0.075 s / 0.7-0.8 s per image | first prompt on an image 0.82 s (median, includes the encoder), each further prompt 40 ms; first use loads the model (~25 s); CPU: not measured yet |
+| Speed (GTX 1650 / CPU in Docker) | ~1 s / ~13 s per image | 0.075 s / 0.7-0.8 s per image | GPU: first prompt on an image 0.82 s (median, includes the encoder), each further prompt 40 ms. CPU in Docker: model load 2 s, encoder 40-60 s per image (started in the background when an image opens), each further prompt 0.2-1 s |
 
 **Our own code around OWLv2**: prompts from labels; decoding (sigmoid scores, boxes from the
 padded square, every label scores every patch, ignore prompts, NMS, max 100 per label).
@@ -276,7 +276,13 @@ found; trees not found with any prompt; roads as large boxes.
 - Outlines come only from SAM (no manual polygon editing of single points); SAM is measured with
   box IoU (5.8), not mask IoU: our test sets have no mask labels (COCO's masks would need the full
   COCO annotation download).
-- SAM in Docker on CPU not measured yet (encoder expected several seconds per image).
+- SAM on a CPU (Docker, no GPU): the image encoder takes 40-60 s per image (profiled: memory-bound
+  copies and additions in the Docker VM, not the matrix products). Hidden as far as possible: the
+  page asks the server to encode the open image in the background as soon as Smart select is on
+  (`POST /api/images/{id}/sam/prepare`, only the newest image is queued), and the GPU-only warm-up
+  run was dropped on CPU (load 45 s -> 2 s). Measured: first click 75 s after opening an image
+  1.2 s, further prompts 0.2 s. A GPU (or a smaller SAM variant such as MobileSAM/EfficientSAM)
+  would remove the wait; future work.
 - No user accounts yet; public deployment (Hugging Face Spaces) planned.
 - SH17 labels are themselves incomplete; quality numbers measure agreement with SH17.
 - CPU-only Docker is slow for OWLv2 (~13 s per image).

@@ -86,7 +86,7 @@ const canvas = new AnnotationCanvas($("canvas"), {
   onDraw: placeSamPicker,
   onSamState(sam) {
     renderSamPicker(sam);
-    if (sam.busy) setStatus(state.samReady ? "SAM is outlining..." : "Loading SAM (first time takes about 20 s)...");
+    if (sam.busy) setStatus(state.samReady ? "SAM is outlining (without a GPU, the first click on an image can take up to a minute)..." : "Loading SAM (first time takes about 20 s, longer without a GPU)...");
     else if (sam.error) setStatus(`SAM: ${sam.error}`, true);
     else if (sam.result) setStatus(`SAM outline ready (quality ${Math.round(sam.result.score * 100)}%). ` +
                                    "Pick its label above the outline (or 1-9). Click to add, Shift+click to remove, Esc to cancel.");
@@ -254,6 +254,7 @@ async function openImage(index) {
     renderProposalList();
     setStatus(`${image.file_name} (${index + 1} of ${state.images.length})`);
     logEvent("image_opened");
+    if (canvas.tool === "sam") prepareSam();
     // In assisted mode an empty image gets suggestions right away
     // (unless auto-label already ran on it and found nothing).
     if (state.mode === "assisted" && boxes.length === 0 && pending.length === 0 && image.status === "new") suggest();
@@ -365,6 +366,13 @@ function keepSamAs(name) {
   canvas.confirmSam();
 }
 
+// Let SAM read the open image in the background: on a CPU that takes up to a minute,
+// and it is better spent while the user looks at the image than after the first click.
+function prepareSam() {
+  const image = state.images[state.index];
+  if (image) api("POST", `/api/images/${image.id}/sam/prepare`).catch(() => {});
+}
+
 function setTool(tool) {
   canvas.setTool(tool);
   $("tool-box").classList.toggle("active", tool === "box");
@@ -373,6 +381,7 @@ function setTool(tool) {
   if (tool === "sam") {
     setStatus("Smart select: click an object (Shift+click: not this part) or drag a box around it.");
     if (!state.samReady) api("POST", "/api/sam/load").then(refreshSamStatus).catch(() => {});
+    prepareSam();
   }
 }
 

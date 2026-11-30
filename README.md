@@ -18,14 +18,18 @@ reviewed images lifted a domain where the general model failed from mAP@0.5 **0.
 docker compose up
 ```
 
-Open **http://localhost:8000**. The first start downloads the OWLv2 model (620 MB) into a
-Docker volume: the app is up in about 30 seconds, the AI after about 2.5 minutes (the
-status line in the AI panel says when). Later starts take under a minute. The container
-needs about 1.5 GB of memory.
+Open **http://localhost:8000**. The first start downloads OWLv2 (620 MB) and SAM (375 MB)
+into a Docker volume: the app is up in about 30 seconds, AI suggestions after about 2.5 minutes
+(the status line in the AI panel says when), and SAM a few minutes later. Later starts take
+under a minute. The container needs about 1.5 GB of memory, up to 2.5 GB while SAM reads an image.
 
-Speed on a CPU (measured in Docker on a 12-thread laptop CPU): about 13 seconds per image
-with OWLv2, under 1 second with a fine-tuned model. With an NVIDIA GPU (OWLv2 about
-1 second per image on a GTX 1650):
+Speed on a CPU (measured in Docker on a 12-thread laptop CPU, 3.7 GB for Docker):
+- OWLv2 suggestions: about 13 seconds per image; a fine-tuned model: under 1 second.
+- SAM (Smart select): reading an image takes 40-60 seconds. The app starts it in the background as
+  soon as an image is open with Smart select on, so by the time you click it is usually done;
+  every click after that takes 0.2-1 second.
+
+With an NVIDIA GPU (OWLv2 about 1 second per image, SAM under 1 second per image on a GTX 1650):
 
 ```
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
@@ -150,7 +154,7 @@ python evaluation/experiments/sam_quality.py            # SAM outline quality (a
 ```
 
 Fine-tuning: `training/README.md` and the Kaggle notebook `training/kaggle_finetune.ipynb`.
-Evaluation details: `evaluation/README.md`. Tests (184): `python -m pytest -q`.
+Evaluation details: `evaluation/README.md`. Tests (185): `python -m pytest -q`.
 
 ## How it is built
 
@@ -176,7 +180,7 @@ FastAPI backend ─── SQLite: projects, labels, images, boxes, AI suggestion
 | `dataset/` | The exported annotated dataset (COCO, with images) |
 | `templates/` | Example label sets to import |
 | `notes/`, `docs/` | Findings and failure cases; effort study protocol |
-| `tests/` | 184 automated tests |
+| `tests/` | 185 automated tests |
 
 ## Limitations
 

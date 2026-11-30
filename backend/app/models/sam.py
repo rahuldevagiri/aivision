@@ -36,6 +36,15 @@ class SamSegmenter:
     def loaded(self) -> bool:
         return self._model is not None
 
+    def fetch(self) -> None:
+        """Download the weights into the Hugging Face cache without loading them (no memory used),
+        so the first Smart select does not wait for a 375 MB download. Offline: SAM loads later."""
+        from huggingface_hub import snapshot_download
+        try:
+            snapshot_download(self.model_id)
+        except Exception as exc:   # no internet now: load() will try again on first use
+            print(f"SAM weights not downloaded yet: {exc}")
+
     def load(self) -> None:
         with self._lock:
             if self._model is not None:
@@ -44,11 +53,22 @@ class SamSegmenter:
             processor = SamProcessor.from_pretrained(self.model_id)
             model = SamModel.from_pretrained(self.model_id).to(self.device).eval()
             # One run on a dummy image: the first GPU run is slow, so do it before the user clicks.
-            with torch.inference_mode():
-                dummy = processor(images=Image.new("RGB", (64, 64)), input_points=[[[[32, 32]]]],
-                                  return_tensors="pt").to(self.device)
-                model(**dummy, multimask_output=True)
+            # Not on a CPU: there it is a full encoder pass (~45 s) and gains nothing.
+            if self.device != "cpu":
+                with torch.inference_mode():
+                    dummy = processor(images=Image.new("RGB", (64, 64)), input_points=[[[[32, 32]]]],
+                                      return_tensors="pt").to(self.device)
+                    model(**dummy, multimask_output=True)
             self._processor, self._model = processor, model
+
+    def prepare(self, image: Image.Image, key) -> None:
+        """Run the slow image encoder now, so the first click on this image is instant.
+        Matters on a CPU, where the encoder takes 40-60 s per image (Docker, no GPU)."""
+        self.load()
+        if key in self._embeddings:
+            return
+        with self._lock, torch.inference_mode():
+            self._embedding(image.convert("RGB"), key)
 
     def _embedding(self, image: Image.Image, key):
         if key in self._embeddings:
