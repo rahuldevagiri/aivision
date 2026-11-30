@@ -440,7 +440,10 @@ def segment(image_id: int, body: SegmentRequest, sam: SamSegmenter = Depends(get
         except Exception as exc:
             raise model_failed("SAM", exc) from exc
         seconds = time.perf_counter() - started
-    result = geometry.mask_to_polygon(mask)
+    # A box says "everything in here is the object": keep every piece of it (a person cut in
+    # two by a table). A click points at one thing: keep only the piece that was clicked.
+    result = geometry.mask_to_polygon(mask, all_pieces=body.box is not None,
+                                      at=[(x, y) for x, y, label in body.points if label == 1])
     if result is None:
         raise HTTPException(422, "SAM found no object there. Click inside the object.")
     polygon, box = result

@@ -1,0 +1,1802 @@
+{
+  "COCO (everyday photos)": {
+    "all": {
+      "objects": 2335,
+      "box": {
+        "mean_iou": 0.851,
+        "raw_mask_mean_iou": 0.865,
+        "largest_piece_mean_iou": 0.803,
+        "iou_ge_0.5": 0.984,
+        "iou_ge_0.75": 0.838
+      },
+      "click": {
+        "mean_iou": 0.54,
+        "raw_mask_mean_iou": 0.547,
+        "largest_piece_mean_iou": 0.539,
+        "iou_ge_0.5": 0.549,
+        "iou_ge_0.75": 0.338
+      },
+      "mean_polygon_points": 30.7
+    },
+    "by_size": {
+      "small": {
+        "objects": 751,
+        "box": {
+          "mean_iou": 0.812,
+          "raw_mask_mean_iou": 0.814,
+          "largest_piece_mean_iou": 0.798,
+          "iou_ge_0.5": 0.985,
+          "iou_ge_0.75": 0.764
+        },
+        "click": {
+          "mean_iou": 0.59,
+          "raw_mask_mean_iou": 0.588,
+          "largest_piece_mean_iou": 0.589,
+          "iou_ge_0.5": 0.655,
+          "iou_ge_0.75": 0.372
+        },
+        "mean_polygon_points": 7.1
+      },
+      "medium": {
+        "objects": 839,
+        "box": {
+          "mean_iou": 0.858,
+          "raw_mask_mean_iou": 0.87,
+          "largest_piece_mean_iou": 0.814,
+          "iou_ge_0.5": 0.985,
+          "iou_ge_0.75": 0.875
+        },
+        "click": {
+          "mean_iou": 0.574,
+          "raw_mask_mean_iou": 0.58,
+          "largest_piece_mean_iou": 0.572,
+          "iou_ge_0.5": 0.574,
+          "iou_ge_0.75": 0.372
+        },
+        "mean_polygon_points": 17.8
+      },
+      "large": {
+        "objects": 745,
+        "box": {
+          "mean_iou": 0.883,
+          "raw_mask_mean_iou": 0.911,
+          "largest_piece_mean_iou": 0.796,
+          "iou_ge_0.5": 0.983,
+          "iou_ge_0.75": 0.87
+        },
+        "click": {
+          "mean_iou": 0.452,
+          "raw_mask_mean_iou": 0.468,
+          "largest_piece_mean_iou": 0.452,
+          "iou_ge_0.5": 0.413,
+          "iou_ge_0.75": 0.267
+        },
+        "mean_polygon_points": 68.9
+      }
+    },
+    "by_label": {
+      "airplane": {
+        "objects": 9,
+        "box": {
+          "mean_iou": 0.789,
+          "raw_mask_mean_iou": 0.823,
+          "largest_piece_mean_iou": 0.789,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.667
+        },
+        "click": {
+          "mean_iou": 0.574,
+          "raw_mask_mean_iou": 0.593,
+          "largest_piece_mean_iou": 0.574,
+          "iou_ge_0.5": 0.556,
+          "iou_ge_0.75": 0.444
+        },
+        "mean_polygon_points": 32.2
+      },
+      "apple": {
+        "objects": 20,
+        "box": {
+          "mean_iou": 0.877,
+          "raw_mask_mean_iou": 0.885,
+          "largest_piece_mean_iou": 0.854,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.85
+        },
+        "click": {
+          "mean_iou": 0.78,
+          "raw_mask_mean_iou": 0.78,
+          "largest_piece_mean_iou": 0.78,
+          "iou_ge_0.5": 0.9,
+          "iou_ge_0.75": 0.75
+        },
+        "mean_polygon_points": 18.8
+      },
+      "backpack": {
+        "objects": 24,
+        "box": {
+          "mean_iou": 0.854,
+          "raw_mask_mean_iou": 0.858,
+          "largest_piece_mean_iou": 0.784,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.875
+        },
+        "click": {
+          "mean_iou": 0.653,
+          "raw_mask_mean_iou": 0.641,
+          "largest_piece_mean_iou": 0.653,
+          "iou_ge_0.5": 0.792,
+          "iou_ge_0.75": 0.458
+        },
+        "mean_polygon_points": 17.8
+      },
+      "banana": {
+        "objects": 51,
+        "box": {
+          "mean_iou": 0.861,
+          "raw_mask_mean_iou": 0.871,
+          "largest_piece_mean_iou": 0.844,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.902
+        },
+        "click": {
+          "mean_iou": 0.578,
+          "raw_mask_mean_iou": 0.586,
+          "largest_piece_mean_iou": 0.578,
+          "iou_ge_0.5": 0.549,
+          "iou_ge_0.75": 0.431
+        },
+        "mean_polygon_points": 25.0
+      },
+      "baseball bat": {
+        "objects": 8,
+        "box": {
+          "mean_iou": 0.882,
+          "raw_mask_mean_iou": 0.89,
+          "largest_piece_mean_iou": 0.765,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.875
+        },
+        "click": {
+          "mean_iou": 0.716,
+          "raw_mask_mean_iou": 0.745,
+          "largest_piece_mean_iou": 0.716,
+          "iou_ge_0.5": 0.75,
+          "iou_ge_0.75": 0.5
+        },
+        "mean_polygon_points": 13.5
+      },
+      "baseball glove": {
+        "objects": 12,
+        "box": {
+          "mean_iou": 0.834,
+          "raw_mask_mean_iou": 0.831,
+          "largest_piece_mean_iou": 0.834,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.833
+        },
+        "click": {
+          "mean_iou": 0.734,
+          "raw_mask_mean_iou": 0.731,
+          "largest_piece_mean_iou": 0.734,
+          "iou_ge_0.5": 0.917,
+          "iou_ge_0.75": 0.583
+        },
+        "mean_polygon_points": 9.7
+      },
+      "bear": {
+        "objects": 3,
+        "box": {
+          "mean_iou": 0.934,
+          "raw_mask_mean_iou": 0.922,
+          "largest_piece_mean_iou": 0.934,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.919,
+          "raw_mask_mean_iou": 0.919,
+          "largest_piece_mean_iou": 0.919,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "mean_polygon_points": 52.0
+      },
+      "bed": {
+        "objects": 6,
+        "box": {
+          "mean_iou": 0.807,
+          "raw_mask_mean_iou": 0.856,
+          "largest_piece_mean_iou": 0.539,
+          "iou_ge_0.5": 0.833,
+          "iou_ge_0.75": 0.833
+        },
+        "click": {
+          "mean_iou": 0.423,
+          "raw_mask_mean_iou": 0.423,
+          "largest_piece_mean_iou": 0.423,
+          "iou_ge_0.5": 0.5,
+          "iou_ge_0.75": 0.167
+        },
+        "mean_polygon_points": 89.8
+      },
+      "bench": {
+        "objects": 27,
+        "box": {
+          "mean_iou": 0.859,
+          "raw_mask_mean_iou": 0.88,
+          "largest_piece_mean_iou": 0.747,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.815
+        },
+        "click": {
+          "mean_iou": 0.312,
+          "raw_mask_mean_iou": 0.346,
+          "largest_piece_mean_iou": 0.302,
+          "iou_ge_0.5": 0.222,
+          "iou_ge_0.75": 0.074
+        },
+        "mean_polygon_points": 47.5
+      },
+      "bicycle": {
+        "objects": 18,
+        "box": {
+          "mean_iou": 0.833,
+          "raw_mask_mean_iou": 0.876,
+          "largest_piece_mean_iou": 0.782,
+          "iou_ge_0.5": 0.889,
+          "iou_ge_0.75": 0.778
+        },
+        "click": {
+          "mean_iou": 0.388,
+          "raw_mask_mean_iou": 0.374,
+          "largest_piece_mean_iou": 0.388,
+          "iou_ge_0.5": 0.333,
+          "iou_ge_0.75": 0.056
+        },
+        "mean_polygon_points": 29.7
+      },
+      "bird": {
+        "objects": 36,
+        "box": {
+          "mean_iou": 0.816,
+          "raw_mask_mean_iou": 0.829,
+          "largest_piece_mean_iou": 0.785,
+          "iou_ge_0.5": 0.972,
+          "iou_ge_0.75": 0.722
+        },
+        "click": {
+          "mean_iou": 0.598,
+          "raw_mask_mean_iou": 0.598,
+          "largest_piece_mean_iou": 0.598,
+          "iou_ge_0.5": 0.583,
+          "iou_ge_0.75": 0.278
+        },
+        "mean_polygon_points": 22.5
+      },
+      "boat": {
+        "objects": 16,
+        "box": {
+          "mean_iou": 0.772,
+          "raw_mask_mean_iou": 0.794,
+          "largest_piece_mean_iou": 0.73,
+          "iou_ge_0.5": 0.938,
+          "iou_ge_0.75": 0.562
+        },
+        "click": {
+          "mean_iou": 0.461,
+          "raw_mask_mean_iou": 0.492,
+          "largest_piece_mean_iou": 0.466,
+          "iou_ge_0.5": 0.562,
+          "iou_ge_0.75": 0.188
+        },
+        "mean_polygon_points": 38.7
+      },
+      "book": {
+        "objects": 83,
+        "box": {
+          "mean_iou": 0.824,
+          "raw_mask_mean_iou": 0.83,
+          "largest_piece_mean_iou": 0.818,
+          "iou_ge_0.5": 0.988,
+          "iou_ge_0.75": 0.783
+        },
+        "click": {
+          "mean_iou": 0.48,
+          "raw_mask_mean_iou": 0.482,
+          "largest_piece_mean_iou": 0.48,
+          "iou_ge_0.5": 0.446,
+          "iou_ge_0.75": 0.337
+        },
+        "mean_polygon_points": 8.8
+      },
+      "bottle": {
+        "objects": 76,
+        "box": {
+          "mean_iou": 0.869,
+          "raw_mask_mean_iou": 0.871,
+          "largest_piece_mean_iou": 0.853,
+          "iou_ge_0.5": 0.987,
+          "iou_ge_0.75": 0.882
+        },
+        "click": {
+          "mean_iou": 0.633,
+          "raw_mask_mean_iou": 0.635,
+          "largest_piece_mean_iou": 0.633,
+          "iou_ge_0.5": 0.671,
+          "iou_ge_0.75": 0.421
+        },
+        "mean_polygon_points": 14.5
+      },
+      "bowl": {
+        "objects": 43,
+        "box": {
+          "mean_iou": 0.896,
+          "raw_mask_mean_iou": 0.896,
+          "largest_piece_mean_iou": 0.881,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.953
+        },
+        "click": {
+          "mean_iou": 0.57,
+          "raw_mask_mean_iou": 0.563,
+          "largest_piece_mean_iou": 0.57,
+          "iou_ge_0.5": 0.558,
+          "iou_ge_0.75": 0.488
+        },
+        "mean_polygon_points": 22.4
+      },
+      "broccoli": {
+        "objects": 8,
+        "box": {
+          "mean_iou": 0.852,
+          "raw_mask_mean_iou": 0.901,
+          "largest_piece_mean_iou": 0.823,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.875
+        },
+        "click": {
+          "mean_iou": 0.596,
+          "raw_mask_mean_iou": 0.626,
+          "largest_piece_mean_iou": 0.596,
+          "iou_ge_0.5": 0.75,
+          "iou_ge_0.75": 0.375
+        },
+        "mean_polygon_points": 156.6
+      },
+      "bus": {
+        "objects": 23,
+        "box": {
+          "mean_iou": 0.929,
+          "raw_mask_mean_iou": 0.94,
+          "largest_piece_mean_iou": 0.825,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.386,
+          "raw_mask_mean_iou": 0.387,
+          "largest_piece_mean_iou": 0.386,
+          "iou_ge_0.5": 0.304,
+          "iou_ge_0.75": 0.304
+        },
+        "mean_polygon_points": 48.3
+      },
+      "cake": {
+        "objects": 31,
+        "box": {
+          "mean_iou": 0.849,
+          "raw_mask_mean_iou": 0.86,
+          "largest_piece_mean_iou": 0.838,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.871
+        },
+        "click": {
+          "mean_iou": 0.659,
+          "raw_mask_mean_iou": 0.666,
+          "largest_piece_mean_iou": 0.659,
+          "iou_ge_0.5": 0.645,
+          "iou_ge_0.75": 0.452
+        },
+        "mean_polygon_points": 21.0
+      },
+      "car": {
+        "objects": 134,
+        "box": {
+          "mean_iou": 0.857,
+          "raw_mask_mean_iou": 0.865,
+          "largest_piece_mean_iou": 0.81,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.858
+        },
+        "click": {
+          "mean_iou": 0.651,
+          "raw_mask_mean_iou": 0.649,
+          "largest_piece_mean_iou": 0.649,
+          "iou_ge_0.5": 0.724,
+          "iou_ge_0.75": 0.493
+        },
+        "mean_polygon_points": 14.2
+      },
+      "carrot": {
+        "objects": 13,
+        "box": {
+          "mean_iou": 0.845,
+          "raw_mask_mean_iou": 0.866,
+          "largest_piece_mean_iou": 0.845,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.769
+        },
+        "click": {
+          "mean_iou": 0.62,
+          "raw_mask_mean_iou": 0.606,
+          "largest_piece_mean_iou": 0.62,
+          "iou_ge_0.5": 0.615,
+          "iou_ge_0.75": 0.462
+        },
+        "mean_polygon_points": 11.2
+      },
+      "cat": {
+        "objects": 12,
+        "box": {
+          "mean_iou": 0.838,
+          "raw_mask_mean_iou": 0.886,
+          "largest_piece_mean_iou": 0.79,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.75
+        },
+        "click": {
+          "mean_iou": 0.717,
+          "raw_mask_mean_iou": 0.721,
+          "largest_piece_mean_iou": 0.717,
+          "iou_ge_0.5": 0.833,
+          "iou_ge_0.75": 0.583
+        },
+        "mean_polygon_points": 57.2
+      },
+      "cell phone": {
+        "objects": 12,
+        "box": {
+          "mean_iou": 0.887,
+          "raw_mask_mean_iou": 0.887,
+          "largest_piece_mean_iou": 0.887,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.917
+        },
+        "click": {
+          "mean_iou": 0.772,
+          "raw_mask_mean_iou": 0.772,
+          "largest_piece_mean_iou": 0.772,
+          "iou_ge_0.5": 0.917,
+          "iou_ge_0.75": 0.75
+        },
+        "mean_polygon_points": 11.4
+      },
+      "chair": {
+        "objects": 150,
+        "box": {
+          "mean_iou": 0.854,
+          "raw_mask_mean_iou": 0.87,
+          "largest_piece_mean_iou": 0.794,
+          "iou_ge_0.5": 0.987,
+          "iou_ge_0.75": 0.873
+        },
+        "click": {
+          "mean_iou": 0.519,
+          "raw_mask_mean_iou": 0.52,
+          "largest_piece_mean_iou": 0.517,
+          "iou_ge_0.5": 0.527,
+          "iou_ge_0.75": 0.32
+        },
+        "mean_polygon_points": 22.0
+      },
+      "clock": {
+        "objects": 15,
+        "box": {
+          "mean_iou": 0.881,
+          "raw_mask_mean_iou": 0.879,
+          "largest_piece_mean_iou": 0.881,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.867
+        },
+        "click": {
+          "mean_iou": 0.7,
+          "raw_mask_mean_iou": 0.681,
+          "largest_piece_mean_iou": 0.7,
+          "iou_ge_0.5": 0.733,
+          "iou_ge_0.75": 0.667
+        },
+        "mean_polygon_points": 11.9
+      },
+      "couch": {
+        "objects": 22,
+        "box": {
+          "mean_iou": 0.926,
+          "raw_mask_mean_iou": 0.938,
+          "largest_piece_mean_iou": 0.715,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.295,
+          "raw_mask_mean_iou": 0.318,
+          "largest_piece_mean_iou": 0.295,
+          "iou_ge_0.5": 0.227,
+          "iou_ge_0.75": 0.045
+        },
+        "mean_polygon_points": 83.6
+      },
+      "cow": {
+        "objects": 23,
+        "box": {
+          "mean_iou": 0.845,
+          "raw_mask_mean_iou": 0.851,
+          "largest_piece_mean_iou": 0.814,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.826
+        },
+        "click": {
+          "mean_iou": 0.703,
+          "raw_mask_mean_iou": 0.69,
+          "largest_piece_mean_iou": 0.703,
+          "iou_ge_0.5": 0.783,
+          "iou_ge_0.75": 0.565
+        },
+        "mean_polygon_points": 20.1
+      },
+      "cup": {
+        "objects": 54,
+        "box": {
+          "mean_iou": 0.882,
+          "raw_mask_mean_iou": 0.888,
+          "largest_piece_mean_iou": 0.866,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.944
+        },
+        "click": {
+          "mean_iou": 0.664,
+          "raw_mask_mean_iou": 0.663,
+          "largest_piece_mean_iou": 0.661,
+          "iou_ge_0.5": 0.667,
+          "iou_ge_0.75": 0.556
+        },
+        "mean_polygon_points": 12.8
+      },
+      "dining table": {
+        "objects": 43,
+        "box": {
+          "mean_iou": 0.843,
+          "raw_mask_mean_iou": 0.869,
+          "largest_piece_mean_iou": 0.672,
+          "iou_ge_0.5": 0.953,
+          "iou_ge_0.75": 0.767
+        },
+        "click": {
+          "mean_iou": 0.361,
+          "raw_mask_mean_iou": 0.391,
+          "largest_piece_mean_iou": 0.366,
+          "iou_ge_0.5": 0.349,
+          "iou_ge_0.75": 0.233
+        },
+        "mean_polygon_points": 93.8
+      },
+      "dog": {
+        "objects": 14,
+        "box": {
+          "mean_iou": 0.93,
+          "raw_mask_mean_iou": 0.937,
+          "largest_piece_mean_iou": 0.889,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.661,
+          "raw_mask_mean_iou": 0.707,
+          "largest_piece_mean_iou": 0.655,
+          "iou_ge_0.5": 0.714,
+          "iou_ge_0.75": 0.5
+        },
+        "mean_polygon_points": 68.5
+      },
+      "donut": {
+        "objects": 26,
+        "box": {
+          "mean_iou": 0.878,
+          "raw_mask_mean_iou": 0.878,
+          "largest_piece_mean_iou": 0.878,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.885
+        },
+        "click": {
+          "mean_iou": 0.726,
+          "raw_mask_mean_iou": 0.726,
+          "largest_piece_mean_iou": 0.726,
+          "iou_ge_0.5": 0.769,
+          "iou_ge_0.75": 0.692
+        },
+        "mean_polygon_points": 11.7
+      },
+      "elephant": {
+        "objects": 13,
+        "box": {
+          "mean_iou": 0.881,
+          "raw_mask_mean_iou": 0.926,
+          "largest_piece_mean_iou": 0.876,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.923
+        },
+        "click": {
+          "mean_iou": 0.791,
+          "raw_mask_mean_iou": 0.757,
+          "largest_piece_mean_iou": 0.791,
+          "iou_ge_0.5": 0.846,
+          "iou_ge_0.75": 0.769
+        },
+        "mean_polygon_points": 73.2
+      },
+      "fire hydrant": {
+        "objects": 9,
+        "box": {
+          "mean_iou": 0.87,
+          "raw_mask_mean_iou": 0.885,
+          "largest_piece_mean_iou": 0.87,
+          "iou_ge_0.5": 0.889,
+          "iou_ge_0.75": 0.889
+        },
+        "click": {
+          "mean_iou": 0.706,
+          "raw_mask_mean_iou": 0.718,
+          "largest_piece_mean_iou": 0.706,
+          "iou_ge_0.5": 0.778,
+          "iou_ge_0.75": 0.667
+        },
+        "mean_polygon_points": 40.0
+      },
+      "fork": {
+        "objects": 7,
+        "box": {
+          "mean_iou": 0.864,
+          "raw_mask_mean_iou": 0.857,
+          "largest_piece_mean_iou": 0.817,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.714
+        },
+        "click": {
+          "mean_iou": 0.536,
+          "raw_mask_mean_iou": 0.513,
+          "largest_piece_mean_iou": 0.506,
+          "iou_ge_0.5": 0.571,
+          "iou_ge_0.75": 0.143
+        },
+        "mean_polygon_points": 20.6
+      },
+      "frisbee": {
+        "objects": 8,
+        "box": {
+          "mean_iou": 0.907,
+          "raw_mask_mean_iou": 0.907,
+          "largest_piece_mean_iou": 0.907,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.875
+        },
+        "click": {
+          "mean_iou": 0.824,
+          "raw_mask_mean_iou": 0.824,
+          "largest_piece_mean_iou": 0.824,
+          "iou_ge_0.5": 0.875,
+          "iou_ge_0.75": 0.75
+        },
+        "mean_polygon_points": 12.4
+      },
+      "giraffe": {
+        "objects": 13,
+        "box": {
+          "mean_iou": 0.881,
+          "raw_mask_mean_iou": 0.883,
+          "largest_piece_mean_iou": 0.881,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.846
+        },
+        "click": {
+          "mean_iou": 0.681,
+          "raw_mask_mean_iou": 0.694,
+          "largest_piece_mean_iou": 0.681,
+          "iou_ge_0.5": 0.846,
+          "iou_ge_0.75": 0.462
+        },
+        "mean_polygon_points": 55.2
+      },
+      "handbag": {
+        "objects": 31,
+        "box": {
+          "mean_iou": 0.826,
+          "raw_mask_mean_iou": 0.829,
+          "largest_piece_mean_iou": 0.814,
+          "iou_ge_0.5": 0.968,
+          "iou_ge_0.75": 0.774
+        },
+        "click": {
+          "mean_iou": 0.632,
+          "raw_mask_mean_iou": 0.642,
+          "largest_piece_mean_iou": 0.632,
+          "iou_ge_0.5": 0.71,
+          "iou_ge_0.75": 0.452
+        },
+        "mean_polygon_points": 11.1
+      },
+      "horse": {
+        "objects": 37,
+        "box": {
+          "mean_iou": 0.849,
+          "raw_mask_mean_iou": 0.872,
+          "largest_piece_mean_iou": 0.759,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.865
+        },
+        "click": {
+          "mean_iou": 0.562,
+          "raw_mask_mean_iou": 0.593,
+          "largest_piece_mean_iou": 0.562,
+          "iou_ge_0.5": 0.595,
+          "iou_ge_0.75": 0.297
+        },
+        "mean_polygon_points": 47.2
+      },
+      "hot dog": {
+        "objects": 4,
+        "box": {
+          "mean_iou": 0.9,
+          "raw_mask_mean_iou": 0.903,
+          "largest_piece_mean_iou": 0.9,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.53,
+          "raw_mask_mean_iou": 0.522,
+          "largest_piece_mean_iou": 0.53,
+          "iou_ge_0.5": 0.5,
+          "iou_ge_0.75": 0.5
+        },
+        "mean_polygon_points": 26.2
+      },
+      "keyboard": {
+        "objects": 11,
+        "box": {
+          "mean_iou": 0.793,
+          "raw_mask_mean_iou": 0.8,
+          "largest_piece_mean_iou": 0.73,
+          "iou_ge_0.5": 0.909,
+          "iou_ge_0.75": 0.818
+        },
+        "click": {
+          "mean_iou": 0.49,
+          "raw_mask_mean_iou": 0.481,
+          "largest_piece_mean_iou": 0.49,
+          "iou_ge_0.5": 0.545,
+          "iou_ge_0.75": 0.273
+        },
+        "mean_polygon_points": 21.7
+      },
+      "kite": {
+        "objects": 6,
+        "box": {
+          "mean_iou": 0.831,
+          "raw_mask_mean_iou": 0.831,
+          "largest_piece_mean_iou": 0.831,
+          "iou_ge_0.5": 0.833,
+          "iou_ge_0.75": 0.667
+        },
+        "click": {
+          "mean_iou": 0.487,
+          "raw_mask_mean_iou": 0.555,
+          "largest_piece_mean_iou": 0.487,
+          "iou_ge_0.5": 0.5,
+          "iou_ge_0.75": 0.167
+        },
+        "mean_polygon_points": 11.8
+      },
+      "knife": {
+        "objects": 23,
+        "box": {
+          "mean_iou": 0.822,
+          "raw_mask_mean_iou": 0.83,
+          "largest_piece_mean_iou": 0.742,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.87
+        },
+        "click": {
+          "mean_iou": 0.448,
+          "raw_mask_mean_iou": 0.468,
+          "largest_piece_mean_iou": 0.448,
+          "iou_ge_0.5": 0.478,
+          "iou_ge_0.75": 0.087
+        },
+        "mean_polygon_points": 10.5
+      },
+      "laptop": {
+        "objects": 10,
+        "box": {
+          "mean_iou": 0.915,
+          "raw_mask_mean_iou": 0.938,
+          "largest_piece_mean_iou": 0.894,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.238,
+          "raw_mask_mean_iou": 0.261,
+          "largest_piece_mean_iou": 0.253,
+          "iou_ge_0.5": 0.0,
+          "iou_ge_0.75": 0.0
+        },
+        "mean_polygon_points": 80.8
+      },
+      "microwave": {
+        "objects": 2,
+        "box": {
+          "mean_iou": 0.849,
+          "raw_mask_mean_iou": 0.849,
+          "largest_piece_mean_iou": 0.849,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.527,
+          "raw_mask_mean_iou": 0.527,
+          "largest_piece_mean_iou": 0.527,
+          "iou_ge_0.5": 0.5,
+          "iou_ge_0.75": 0.5
+        },
+        "mean_polygon_points": 10.5
+      },
+      "motorcycle": {
+        "objects": 37,
+        "box": {
+          "mean_iou": 0.794,
+          "raw_mask_mean_iou": 0.851,
+          "largest_piece_mean_iou": 0.723,
+          "iou_ge_0.5": 0.973,
+          "iou_ge_0.75": 0.676
+        },
+        "click": {
+          "mean_iou": 0.364,
+          "raw_mask_mean_iou": 0.365,
+          "largest_piece_mean_iou": 0.364,
+          "iou_ge_0.5": 0.405,
+          "iou_ge_0.75": 0.108
+        },
+        "mean_polygon_points": 51.4
+      },
+      "mouse": {
+        "objects": 12,
+        "box": {
+          "mean_iou": 0.849,
+          "raw_mask_mean_iou": 0.87,
+          "largest_piece_mean_iou": 0.849,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.917
+        },
+        "click": {
+          "mean_iou": 0.759,
+          "raw_mask_mean_iou": 0.759,
+          "largest_piece_mean_iou": 0.759,
+          "iou_ge_0.5": 0.917,
+          "iou_ge_0.75": 0.583
+        },
+        "mean_polygon_points": 15.2
+      },
+      "orange": {
+        "objects": 14,
+        "box": {
+          "mean_iou": 0.885,
+          "raw_mask_mean_iou": 0.889,
+          "largest_piece_mean_iou": 0.792,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.929
+        },
+        "click": {
+          "mean_iou": 0.681,
+          "raw_mask_mean_iou": 0.673,
+          "largest_piece_mean_iou": 0.681,
+          "iou_ge_0.5": 0.786,
+          "iou_ge_0.75": 0.5
+        },
+        "mean_polygon_points": 101.8
+      },
+      "oven": {
+        "objects": 10,
+        "box": {
+          "mean_iou": 0.842,
+          "raw_mask_mean_iou": 0.877,
+          "largest_piece_mean_iou": 0.717,
+          "iou_ge_0.5": 0.9,
+          "iou_ge_0.75": 0.8
+        },
+        "click": {
+          "mean_iou": 0.338,
+          "raw_mask_mean_iou": 0.339,
+          "largest_piece_mean_iou": 0.338,
+          "iou_ge_0.5": 0.3,
+          "iou_ge_0.75": 0.1
+        },
+        "mean_polygon_points": 46.3
+      },
+      "parking meter": {
+        "objects": 6,
+        "box": {
+          "mean_iou": 0.856,
+          "raw_mask_mean_iou": 0.856,
+          "largest_piece_mean_iou": 0.856,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.833
+        },
+        "click": {
+          "mean_iou": 0.505,
+          "raw_mask_mean_iou": 0.505,
+          "largest_piece_mean_iou": 0.505,
+          "iou_ge_0.5": 0.167,
+          "iou_ge_0.75": 0.167
+        },
+        "mean_polygon_points": 16.0
+      },
+      "person": {
+        "objects": 623,
+        "box": {
+          "mean_iou": 0.842,
+          "raw_mask_mean_iou": 0.86,
+          "largest_piece_mean_iou": 0.792,
+          "iou_ge_0.5": 0.979,
+          "iou_ge_0.75": 0.804
+        },
+        "click": {
+          "mean_iou": 0.476,
+          "raw_mask_mean_iou": 0.489,
+          "largest_piece_mean_iou": 0.474,
+          "iou_ge_0.5": 0.437,
+          "iou_ge_0.75": 0.222
+        },
+        "mean_polygon_points": 36.5
+      },
+      "pizza": {
+        "objects": 15,
+        "box": {
+          "mean_iou": 0.919,
+          "raw_mask_mean_iou": 0.921,
+          "largest_piece_mean_iou": 0.919,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.75,
+          "raw_mask_mean_iou": 0.737,
+          "largest_piece_mean_iou": 0.75,
+          "iou_ge_0.5": 0.8,
+          "iou_ge_0.75": 0.733
+        },
+        "mean_polygon_points": 50.3
+      },
+      "potted plant": {
+        "objects": 17,
+        "box": {
+          "mean_iou": 0.799,
+          "raw_mask_mean_iou": 0.802,
+          "largest_piece_mean_iou": 0.76,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.765
+        },
+        "click": {
+          "mean_iou": 0.547,
+          "raw_mask_mean_iou": 0.556,
+          "largest_piece_mean_iou": 0.547,
+          "iou_ge_0.5": 0.529,
+          "iou_ge_0.75": 0.118
+        },
+        "mean_polygon_points": 24.3
+      },
+      "refrigerator": {
+        "objects": 12,
+        "box": {
+          "mean_iou": 0.867,
+          "raw_mask_mean_iou": 0.883,
+          "largest_piece_mean_iou": 0.833,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.833
+        },
+        "click": {
+          "mean_iou": 0.564,
+          "raw_mask_mean_iou": 0.597,
+          "largest_piece_mean_iou": 0.564,
+          "iou_ge_0.5": 0.667,
+          "iou_ge_0.75": 0.333
+        },
+        "mean_polygon_points": 31.5
+      },
+      "remote": {
+        "objects": 15,
+        "box": {
+          "mean_iou": 0.873,
+          "raw_mask_mean_iou": 0.87,
+          "largest_piece_mean_iou": 0.762,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.611,
+          "raw_mask_mean_iou": 0.587,
+          "largest_piece_mean_iou": 0.581,
+          "iou_ge_0.5": 0.6,
+          "iou_ge_0.75": 0.467
+        },
+        "mean_polygon_points": 8.7
+      },
+      "sandwich": {
+        "objects": 7,
+        "box": {
+          "mean_iou": 0.904,
+          "raw_mask_mean_iou": 0.904,
+          "largest_piece_mean_iou": 0.904,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.713,
+          "raw_mask_mean_iou": 0.726,
+          "largest_piece_mean_iou": 0.713,
+          "iou_ge_0.5": 0.714,
+          "iou_ge_0.75": 0.571
+        },
+        "mean_polygon_points": 34.9
+      },
+      "scissors": {
+        "objects": 2,
+        "box": {
+          "mean_iou": 0.874,
+          "raw_mask_mean_iou": 0.874,
+          "largest_piece_mean_iou": 0.874,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.713,
+          "raw_mask_mean_iou": 0.713,
+          "largest_piece_mean_iou": 0.713,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.0
+        },
+        "mean_polygon_points": 6.0
+      },
+      "sheep": {
+        "objects": 11,
+        "box": {
+          "mean_iou": 0.809,
+          "raw_mask_mean_iou": 0.809,
+          "largest_piece_mean_iou": 0.788,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.636
+        },
+        "click": {
+          "mean_iou": 0.683,
+          "raw_mask_mean_iou": 0.668,
+          "largest_piece_mean_iou": 0.683,
+          "iou_ge_0.5": 0.909,
+          "iou_ge_0.75": 0.364
+        },
+        "mean_polygon_points": 30.7
+      },
+      "sink": {
+        "objects": 14,
+        "box": {
+          "mean_iou": 0.899,
+          "raw_mask_mean_iou": 0.891,
+          "largest_piece_mean_iou": 0.815,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.857
+        },
+        "click": {
+          "mean_iou": 0.411,
+          "raw_mask_mean_iou": 0.414,
+          "largest_piece_mean_iou": 0.411,
+          "iou_ge_0.5": 0.357,
+          "iou_ge_0.75": 0.286
+        },
+        "mean_polygon_points": 38.5
+      },
+      "skateboard": {
+        "objects": 6,
+        "box": {
+          "mean_iou": 0.79,
+          "raw_mask_mean_iou": 0.879,
+          "largest_piece_mean_iou": 0.552,
+          "iou_ge_0.5": 0.833,
+          "iou_ge_0.75": 0.667
+        },
+        "click": {
+          "mean_iou": 0.358,
+          "raw_mask_mean_iou": 0.292,
+          "largest_piece_mean_iou": 0.279,
+          "iou_ge_0.5": 0.167,
+          "iou_ge_0.75": 0.167
+        },
+        "mean_polygon_points": 35.0
+      },
+      "skis": {
+        "objects": 12,
+        "box": {
+          "mean_iou": 0.811,
+          "raw_mask_mean_iou": 0.841,
+          "largest_piece_mean_iou": 0.365,
+          "iou_ge_0.5": 0.917,
+          "iou_ge_0.75": 0.833
+        },
+        "click": {
+          "mean_iou": 0.135,
+          "raw_mask_mean_iou": 0.172,
+          "largest_piece_mean_iou": 0.135,
+          "iou_ge_0.5": 0.0,
+          "iou_ge_0.75": 0.0
+        },
+        "mean_polygon_points": 43.3
+      },
+      "snowboard": {
+        "objects": 7,
+        "box": {
+          "mean_iou": 0.766,
+          "raw_mask_mean_iou": 0.779,
+          "largest_piece_mean_iou": 0.742,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.571
+        },
+        "click": {
+          "mean_iou": 0.416,
+          "raw_mask_mean_iou": 0.415,
+          "largest_piece_mean_iou": 0.416,
+          "iou_ge_0.5": 0.571,
+          "iou_ge_0.75": 0.286
+        },
+        "mean_polygon_points": 9.1
+      },
+      "spoon": {
+        "objects": 16,
+        "box": {
+          "mean_iou": 0.896,
+          "raw_mask_mean_iou": 0.896,
+          "largest_piece_mean_iou": 0.807,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.658,
+          "raw_mask_mean_iou": 0.667,
+          "largest_piece_mean_iou": 0.658,
+          "iou_ge_0.5": 0.562,
+          "iou_ge_0.75": 0.5
+        },
+        "mean_polygon_points": 18.0
+      },
+      "sports ball": {
+        "objects": 21,
+        "box": {
+          "mean_iou": 0.855,
+          "raw_mask_mean_iou": 0.855,
+          "largest_piece_mean_iou": 0.855,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.905
+        },
+        "click": {
+          "mean_iou": 0.77,
+          "raw_mask_mean_iou": 0.77,
+          "largest_piece_mean_iou": 0.77,
+          "iou_ge_0.5": 0.905,
+          "iou_ge_0.75": 0.81
+        },
+        "mean_polygon_points": 8.7
+      },
+      "stop sign": {
+        "objects": 3,
+        "box": {
+          "mean_iou": 0.807,
+          "raw_mask_mean_iou": 0.807,
+          "largest_piece_mean_iou": 0.807,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.667
+        },
+        "click": {
+          "mean_iou": 0.738,
+          "raw_mask_mean_iou": 0.738,
+          "largest_piece_mean_iou": 0.738,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.333
+        },
+        "mean_polygon_points": 6.7
+      },
+      "suitcase": {
+        "objects": 26,
+        "box": {
+          "mean_iou": 0.855,
+          "raw_mask_mean_iou": 0.859,
+          "largest_piece_mean_iou": 0.855,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.846
+        },
+        "click": {
+          "mean_iou": 0.694,
+          "raw_mask_mean_iou": 0.687,
+          "largest_piece_mean_iou": 0.694,
+          "iou_ge_0.5": 0.885,
+          "iou_ge_0.75": 0.423
+        },
+        "mean_polygon_points": 10.0
+      },
+      "surfboard": {
+        "objects": 16,
+        "box": {
+          "mean_iou": 0.79,
+          "raw_mask_mean_iou": 0.805,
+          "largest_piece_mean_iou": 0.719,
+          "iou_ge_0.5": 0.938,
+          "iou_ge_0.75": 0.625
+        },
+        "click": {
+          "mean_iou": 0.549,
+          "raw_mask_mean_iou": 0.532,
+          "largest_piece_mean_iou": 0.549,
+          "iou_ge_0.5": 0.5,
+          "iou_ge_0.75": 0.312
+        },
+        "mean_polygon_points": 16.6
+      },
+      "teddy bear": {
+        "objects": 9,
+        "box": {
+          "mean_iou": 0.904,
+          "raw_mask_mean_iou": 0.911,
+          "largest_piece_mean_iou": 0.859,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.707,
+          "raw_mask_mean_iou": 0.723,
+          "largest_piece_mean_iou": 0.707,
+          "iou_ge_0.5": 0.889,
+          "iou_ge_0.75": 0.556
+        },
+        "mean_polygon_points": 26.7
+      },
+      "tennis racket": {
+        "objects": 14,
+        "box": {
+          "mean_iou": 0.866,
+          "raw_mask_mean_iou": 0.914,
+          "largest_piece_mean_iou": 0.866,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.857
+        },
+        "click": {
+          "mean_iou": 0.583,
+          "raw_mask_mean_iou": 0.61,
+          "largest_piece_mean_iou": 0.583,
+          "iou_ge_0.5": 0.714,
+          "iou_ge_0.75": 0.143
+        },
+        "mean_polygon_points": 19.3
+      },
+      "tie": {
+        "objects": 22,
+        "box": {
+          "mean_iou": 0.785,
+          "raw_mask_mean_iou": 0.776,
+          "largest_piece_mean_iou": 0.785,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.682
+        },
+        "click": {
+          "mean_iou": 0.411,
+          "raw_mask_mean_iou": 0.409,
+          "largest_piece_mean_iou": 0.411,
+          "iou_ge_0.5": 0.409,
+          "iou_ge_0.75": 0.273
+        },
+        "mean_polygon_points": 9.5
+      },
+      "toilet": {
+        "objects": 9,
+        "box": {
+          "mean_iou": 0.82,
+          "raw_mask_mean_iou": 0.939,
+          "largest_piece_mean_iou": 0.777,
+          "iou_ge_0.5": 0.778,
+          "iou_ge_0.75": 0.778
+        },
+        "click": {
+          "mean_iou": 0.365,
+          "raw_mask_mean_iou": 0.362,
+          "largest_piece_mean_iou": 0.365,
+          "iou_ge_0.5": 0.222,
+          "iou_ge_0.75": 0.111
+        },
+        "mean_polygon_points": 75.0
+      },
+      "toothbrush": {
+        "objects": 3,
+        "box": {
+          "mean_iou": 0.909,
+          "raw_mask_mean_iou": 0.895,
+          "largest_piece_mean_iou": 0.686,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.571,
+          "raw_mask_mean_iou": 0.533,
+          "largest_piece_mean_iou": 0.571,
+          "iou_ge_0.5": 0.667,
+          "iou_ge_0.75": 0.0
+        },
+        "mean_polygon_points": 17.0
+      },
+      "traffic light": {
+        "objects": 45,
+        "box": {
+          "mean_iou": 0.845,
+          "raw_mask_mean_iou": 0.848,
+          "largest_piece_mean_iou": 0.837,
+          "iou_ge_0.5": 0.978,
+          "iou_ge_0.75": 0.889
+        },
+        "click": {
+          "mean_iou": 0.543,
+          "raw_mask_mean_iou": 0.537,
+          "largest_piece_mean_iou": 0.543,
+          "iou_ge_0.5": 0.556,
+          "iou_ge_0.75": 0.356
+        },
+        "mean_polygon_points": 10.7
+      },
+      "train": {
+        "objects": 11,
+        "box": {
+          "mean_iou": 0.871,
+          "raw_mask_mean_iou": 0.926,
+          "largest_piece_mean_iou": 0.76,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.727
+        },
+        "click": {
+          "mean_iou": 0.264,
+          "raw_mask_mean_iou": 0.315,
+          "largest_piece_mean_iou": 0.264,
+          "iou_ge_0.5": 0.273,
+          "iou_ge_0.75": 0.091
+        },
+        "mean_polygon_points": 96.3
+      },
+      "truck": {
+        "objects": 40,
+        "box": {
+          "mean_iou": 0.872,
+          "raw_mask_mean_iou": 0.879,
+          "largest_piece_mean_iou": 0.826,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.85
+        },
+        "click": {
+          "mean_iou": 0.466,
+          "raw_mask_mean_iou": 0.474,
+          "largest_piece_mean_iou": 0.466,
+          "iou_ge_0.5": 0.5,
+          "iou_ge_0.75": 0.3
+        },
+        "mean_polygon_points": 32.7
+      },
+      "tv": {
+        "objects": 15,
+        "box": {
+          "mean_iou": 0.928,
+          "raw_mask_mean_iou": 0.931,
+          "largest_piece_mean_iou": 0.928,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 1.0
+        },
+        "click": {
+          "mean_iou": 0.445,
+          "raw_mask_mean_iou": 0.433,
+          "largest_piece_mean_iou": 0.445,
+          "iou_ge_0.5": 0.533,
+          "iou_ge_0.75": 0.2
+        },
+        "mean_polygon_points": 51.5
+      },
+      "umbrella": {
+        "objects": 15,
+        "box": {
+          "mean_iou": 0.872,
+          "raw_mask_mean_iou": 0.872,
+          "largest_piece_mean_iou": 0.842,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.933
+        },
+        "click": {
+          "mean_iou": 0.633,
+          "raw_mask_mean_iou": 0.63,
+          "largest_piece_mean_iou": 0.633,
+          "iou_ge_0.5": 0.6,
+          "iou_ge_0.75": 0.533
+        },
+        "mean_polygon_points": 18.1
+      },
+      "vase": {
+        "objects": 13,
+        "box": {
+          "mean_iou": 0.835,
+          "raw_mask_mean_iou": 0.835,
+          "largest_piece_mean_iou": 0.768,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.769
+        },
+        "click": {
+          "mean_iou": 0.485,
+          "raw_mask_mean_iou": 0.483,
+          "largest_piece_mean_iou": 0.486,
+          "iou_ge_0.5": 0.462,
+          "iou_ge_0.75": 0.231
+        },
+        "mean_polygon_points": 26.3
+      },
+      "wine glass": {
+        "objects": 26,
+        "box": {
+          "mean_iou": 0.814,
+          "raw_mask_mean_iou": 0.821,
+          "largest_piece_mean_iou": 0.766,
+          "iou_ge_0.5": 0.962,
+          "iou_ge_0.75": 0.808
+        },
+        "click": {
+          "mean_iou": 0.545,
+          "raw_mask_mean_iou": 0.557,
+          "largest_piece_mean_iou": 0.545,
+          "iou_ge_0.5": 0.538,
+          "iou_ge_0.75": 0.269
+        },
+        "mean_polygon_points": 13.2
+      },
+      "zebra": {
+        "objects": 25,
+        "box": {
+          "mean_iou": 0.882,
+          "raw_mask_mean_iou": 0.9,
+          "largest_piece_mean_iou": 0.811,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.88
+        },
+        "click": {
+          "mean_iou": 0.663,
+          "raw_mask_mean_iou": 0.666,
+          "largest_piece_mean_iou": 0.662,
+          "iou_ge_0.5": 0.76,
+          "iou_ge_0.75": 0.44
+        },
+        "mean_polygon_points": 55.3
+      }
+    }
+  },
+  "SH17 (workplace PPE)": {
+    "all": {
+      "objects": 687,
+      "box": {
+        "mean_iou": 0.808,
+        "raw_mask_mean_iou": 0.826,
+        "largest_piece_mean_iou": 0.766,
+        "iou_ge_0.5": 0.961,
+        "iou_ge_0.75": 0.725
+      },
+      "click": {
+        "mean_iou": 0.453,
+        "raw_mask_mean_iou": 0.459,
+        "largest_piece_mean_iou": 0.45,
+        "iou_ge_0.5": 0.45,
+        "iou_ge_0.75": 0.229
+      },
+      "mean_polygon_points": 52.1
+    },
+    "by_size": {
+      "small": {
+        "objects": 129,
+        "box": {
+          "mean_iou": 0.733,
+          "raw_mask_mean_iou": 0.733,
+          "largest_piece_mean_iou": 0.733,
+          "iou_ge_0.5": 0.915,
+          "iou_ge_0.75": 0.504
+        },
+        "click": {
+          "mean_iou": 0.235,
+          "raw_mask_mean_iou": 0.22,
+          "largest_piece_mean_iou": 0.234,
+          "iou_ge_0.5": 0.217,
+          "iou_ge_0.75": 0.109
+        },
+        "mean_polygon_points": 7.1
+      },
+      "medium": {
+        "objects": 191,
+        "box": {
+          "mean_iou": 0.81,
+          "raw_mask_mean_iou": 0.816,
+          "largest_piece_mean_iou": 0.773,
+          "iou_ge_0.5": 0.995,
+          "iou_ge_0.75": 0.764
+        },
+        "click": {
+          "mean_iou": 0.569,
+          "raw_mask_mean_iou": 0.569,
+          "largest_piece_mean_iou": 0.566,
+          "iou_ge_0.5": 0.644,
+          "iou_ge_0.75": 0.309
+        },
+        "mean_polygon_points": 16.3
+      },
+      "large": {
+        "objects": 367,
+        "box": {
+          "mean_iou": 0.832,
+          "raw_mask_mean_iou": 0.864,
+          "largest_piece_mean_iou": 0.774,
+          "iou_ge_0.5": 0.959,
+          "iou_ge_0.75": 0.782
+        },
+        "click": {
+          "mean_iou": 0.47,
+          "raw_mask_mean_iou": 0.485,
+          "largest_piece_mean_iou": 0.467,
+          "iou_ge_0.5": 0.431,
+          "iou_ge_0.75": 0.229
+        },
+        "mean_polygon_points": 86.6
+      }
+    },
+    "by_label": {
+      "glasses": {
+        "objects": 13,
+        "box": {
+          "mean_iou": 0.781,
+          "raw_mask_mean_iou": 0.781,
+          "largest_piece_mean_iou": 0.736,
+          "iou_ge_0.5": 0.846,
+          "iou_ge_0.75": 0.692
+        },
+        "click": {
+          "mean_iou": 0.416,
+          "raw_mask_mean_iou": 0.41,
+          "largest_piece_mean_iou": 0.416,
+          "iou_ge_0.5": 0.385,
+          "iou_ge_0.75": 0.231
+        },
+        "mean_polygon_points": 23.5
+      },
+      "gloves": {
+        "objects": 72,
+        "box": {
+          "mean_iou": 0.809,
+          "raw_mask_mean_iou": 0.808,
+          "largest_piece_mean_iou": 0.784,
+          "iou_ge_0.5": 0.986,
+          "iou_ge_0.75": 0.694
+        },
+        "click": {
+          "mean_iou": 0.536,
+          "raw_mask_mean_iou": 0.509,
+          "largest_piece_mean_iou": 0.523,
+          "iou_ge_0.5": 0.569,
+          "iou_ge_0.75": 0.417
+        },
+        "mean_polygon_points": 17.2
+      },
+      "head": {
+        "objects": 223,
+        "box": {
+          "mean_iou": 0.732,
+          "raw_mask_mean_iou": 0.76,
+          "largest_piece_mean_iou": 0.712,
+          "iou_ge_0.5": 0.919,
+          "iou_ge_0.75": 0.493
+        },
+        "click": {
+          "mean_iou": 0.368,
+          "raw_mask_mean_iou": 0.362,
+          "largest_piece_mean_iou": 0.363,
+          "iou_ge_0.5": 0.408,
+          "iou_ge_0.75": 0.099
+        },
+        "mean_polygon_points": 27.5
+      },
+      "helmet": {
+        "objects": 61,
+        "box": {
+          "mean_iou": 0.853,
+          "raw_mask_mean_iou": 0.853,
+          "largest_piece_mean_iou": 0.826,
+          "iou_ge_0.5": 1.0,
+          "iou_ge_0.75": 0.885
+        },
+        "click": {
+          "mean_iou": 0.698,
+          "raw_mask_mean_iou": 0.699,
+          "largest_piece_mean_iou": 0.695,
+          "iou_ge_0.5": 0.787,
+          "iou_ge_0.75": 0.639
+        },
+        "mean_polygon_points": 19.2
+      },
+      "person": {
+        "objects": 268,
+        "box": {
+          "mean_iou": 0.862,
+          "raw_mask_mean_iou": 0.885,
+          "largest_piece_mean_iou": 0.799,
+          "iou_ge_0.5": 0.989,
+          "iou_ge_0.75": 0.881
+        },
+        "click": {
+          "mean_iou": 0.444,
+          "raw_mask_mean_iou": 0.47,
+          "largest_piece_mean_iou": 0.444,
+          "iou_ge_0.5": 0.384,
+          "iou_ge_0.75": 0.19
+        },
+        "mean_polygon_points": 93.7
+      },
+      "safety-vest": {
+        "objects": 50,
+        "box": {
+          "mean_iou": 0.801,
+          "raw_mask_mean_iou": 0.804,
+          "largest_piece_mean_iou": 0.733,
+          "iou_ge_0.5": 0.94,
+          "iou_ge_0.75": 0.78
+        },
+        "click": {
+          "mean_iou": 0.481,
+          "raw_mask_mean_iou": 0.476,
+          "largest_piece_mean_iou": 0.481,
+          "iou_ge_0.5": 0.42,
+          "iou_ge_0.75": 0.24
+        },
+        "mean_polygon_points": 36.8
+      }
+    }
+  },
+  "BCCD (blood cells, microscope)": {
+    "all": {
+      "objects": 945,
+      "box": {
+        "mean_iou": 0.705,
+        "raw_mask_mean_iou": 0.708,
+        "largest_piece_mean_iou": 0.704,
+        "iou_ge_0.5": 0.946,
+        "iou_ge_0.75": 0.358
+      },
+      "click": {
+        "mean_iou": 0.535,
+        "raw_mask_mean_iou": 0.531,
+        "largest_piece_mean_iou": 0.535,
+        "iou_ge_0.5": 0.643,
+        "iou_ge_0.75": 0.16
+      },
+      "mean_polygon_points": 19.4
+    },
+    "by_size": {
+      "small": {
+        "objects": 5,
+        "box": {
+          "mean_iou": 0.497,
+          "raw_mask_mean_iou": 0.497,
+          "largest_piece_mean_iou": 0.497,
+          "iou_ge_0.5": 0.4,
+          "iou_ge_0.75": 0.0
+        },
+        "click": {
+          "mean_iou": 0.434,
+          "raw_mask_mean_iou": 0.434,
+          "largest_piece_mean_iou": 0.434,
+          "iou_ge_0.5": 0.2,
+          "iou_ge_0.75": 0.0
+        },
+        "mean_polygon_points": 7.8
+      },
+      "medium": {
+        "objects": 277,
+        "box": {
+          "mean_iou": 0.676,
+          "raw_mask_mean_iou": 0.678,
+          "largest_piece_mean_iou": 0.675,
+          "iou_ge_0.5": 0.852,
+          "iou_ge_0.75": 0.372
+        },
+        "click": {
+          "mean_iou": 0.493,
+          "raw_mask_mean_iou": 0.488,
+          "largest_piece_mean_iou": 0.493,
+          "iou_ge_0.5": 0.498,
+          "iou_ge_0.75": 0.134
+        },
+        "mean_polygon_points": 15.4
+      },
+      "large": {
+        "objects": 663,
+        "box": {
+          "mean_iou": 0.719,
+          "raw_mask_mean_iou": 0.722,
+          "largest_piece_mean_iou": 0.718,
+          "iou_ge_0.5": 0.989,
+          "iou_ge_0.75": 0.354
+        },
+        "click": {
+          "mean_iou": 0.554,
+          "raw_mask_mean_iou": 0.55,
+          "largest_piece_mean_iou": 0.554,
+          "iou_ge_0.5": 0.707,
+          "iou_ge_0.75": 0.172
+        },
+        "mean_polygon_points": 21.2
+      }
+    },
+    "by_label": {
+      "Platelets": {
+        "objects": 69,
+        "box": {
+          "mean_iou": 0.485,
+          "raw_mask_mean_iou": 0.485,
+          "largest_piece_mean_iou": 0.48,
+          "iou_ge_0.5": 0.42,
+          "iou_ge_0.75": 0.029
+        },
+        "click": {
+          "mean_iou": 0.417,
+          "raw_mask_mean_iou": 0.417,
+          "largest_piece_mean_iou": 0.417,
+          "iou_ge_0.5": 0.217,
+          "iou_ge_0.75": 0.014
+        },
+        "mean_polygon_points": 8.9
+      },
+      "RBC": {
+        "objects": 805,
+        "box": {
+          "mean_iou": 0.722,
+          "raw_mask_mean_iou": 0.725,
+          "largest_piece_mean_iou": 0.722,
+          "iou_ge_0.5": 0.99,
+          "iou_ge_0.75": 0.386
+        },
+        "click": {
+          "mean_iou": 0.543,
+          "raw_mask_mean_iou": 0.539,
+          "largest_piece_mean_iou": 0.543,
+          "iou_ge_0.5": 0.678,
+          "iou_ge_0.75": 0.171
+        },
+        "mean_polygon_points": 18.8
+      },
+      "WBC": {
+        "objects": 71,
+        "box": {
+          "mean_iou": 0.723,
+          "raw_mask_mean_iou": 0.733,
+          "largest_piece_mean_iou": 0.718,
+          "iou_ge_0.5": 0.958,
+          "iou_ge_0.75": 0.352
+        },
+        "click": {
+          "mean_iou": 0.556,
+          "raw_mask_mean_iou": 0.55,
+          "largest_piece_mean_iou": 0.556,
+          "iou_ge_0.5": 0.662,
+          "iou_ge_0.75": 0.169
+        },
+        "mean_polygon_points": 36.5
+      }
+    }
+  }
+}

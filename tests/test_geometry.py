@@ -71,3 +71,21 @@ def test_single_pixel_and_empty_mask():
 def test_simplify_drops_points_on_a_straight_line():
     points = np.array([[0, 0], [1, 0.1], [2, -0.1], [3, 0], [3, 3]], float)
     assert simplify(points, epsilon=0.5).tolist() == [[0, 0], [3, 0], [3, 3]]
+
+
+def test_all_pieces_keeps_every_sizeable_piece_in_one_outline():
+    mask = square(size=10, at=(2, 2)) | square(size=6, at=(20, 4))   # an object cut in two
+    mask[25, 25] = True                                               # a speck: dropped
+    polygon, box = mask_to_polygon(mask, all_pieces=True)
+    assert box == [2, 2, 24, 10]                                      # covers both pieces, not the speck
+    assert area(polygon) == pytest.approx(9 * 9 + 5 * 5, rel=0.02)    # bridges add no area
+    _, largest_box = mask_to_polygon(mask)                            # default: the largest piece only
+    assert largest_box == [2, 2, 10, 10]
+
+
+def test_a_click_keeps_the_piece_it_hit_not_the_largest():
+    mask = square(size=10, at=(2, 2)) | square(size=5, at=(20, 20))
+    _, box = mask_to_polygon(mask, at=[(22.0, 21.0)])        # clicked the small piece
+    assert box == [20, 20, 5, 5]
+    _, box = mask_to_polygon(mask, at=[(29.0, 0.0)])         # click on background: the largest
+    assert box == [2, 2, 10, 10]

@@ -736,6 +736,7 @@ export class AnnotationCanvas {
       ctx.strokeStyle = color;
       ctx.lineWidth = 2.5;
       ctx.setLineDash(this.sam.busy ? [5, 4] : []);
+      this.traceEdges(this.sam.result.polygon);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -762,6 +763,24 @@ export class AnnotationCanvas {
     ctx.closePath();
   }
 
+  // The outline's edges, without the "bridges" that join several pieces into one polygon
+  // (app/geometry.py): a bridge is walked there and back, so its edge appears twice.
+  traceEdges(polygon) {
+    const ctx = this.ctx;
+    const key = ([ax, ay], [bx, by]) => (ax < bx || (ax === bx && ay <= by) ? `${ax},${ay},${bx},${by}` : `${bx},${by},${ax},${ay}`);
+    const edges = polygon.map((p, i) => [p, polygon[(i + 1) % polygon.length]]);
+    const count = new Map();
+    for (const [a, b] of edges) count.set(key(a, b), (count.get(key(a, b)) ?? 0) + 1);
+    ctx.beginPath();
+    for (const [a, b] of edges) {
+      if (count.get(key(a, b)) > 1) continue;
+      const s = this.toScreen({ x: a[0], y: a[1] });
+      const e = this.toScreen({ x: b[0], y: b[1] });
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(e.x, e.y);
+    }
+  }
+
   drawBox(box, isSelected, isPreview = false) {
     const ctx = this.ctx;
     const color = this.colorFor(box.class_name);
@@ -775,6 +794,7 @@ export class AnnotationCanvas {
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = color;
+      this.traceEdges(box.polygon);
       ctx.stroke();
       ctx.globalAlpha = 0.55;
     }

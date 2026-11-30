@@ -123,6 +123,18 @@ need more examples than this subset had (person and head improve, gloves and gla
 | Actions per image | 7.5 | **2.1** |
 | F1 against the reference labels | 0.74 | **0.84** |
 
+**SAM outlines** (box IoU of the stored outline against the labelled box, 3,967 objects;
+`results/sam_quality/summary.md`):
+
+| Domain | Box prompt (O, drag) | One click |
+|---|---:|---:|
+| Everyday (COCO) | **0.851** | 0.540 |
+| Workplace (SH17) | **0.808** | 0.453 |
+| Microscope (BCCD) | **0.705** | 0.535 |
+
+A box gives a tight outline in every domain; one click is ambiguous (a part or a neighbour), so
+drag a box or add clicks. 0.82 s for the first prompt on an image, 40 ms for each further one.
+
 Failure cases, design decisions and every experiment behind them, including the ones that
 did not work: [`notes/failure_cases.md`](notes/failure_cases.md).
 
@@ -134,10 +146,11 @@ python scripts/coco_subset.py                           # COCO val2017 subset
 python scripts/bccd_to_coco.py --split test             # BCCD from GitHub, unzipped in data/datasets/bccd_raw
 python evaluation/cross_domain.py                       # zero-shot on all three domains (about 30 min on a GTX 1650)
 python scripts/effort_study.py setup / analyse          # effort study, see docs/effort_study.md
+python evaluation/experiments/sam_quality.py            # SAM outline quality (about 25 min on a GTX 1650)
 ```
 
 Fine-tuning: `training/README.md` and the Kaggle notebook `training/kaggle_finetune.ipynb`.
-Evaluation details: `evaluation/README.md`. Tests (179): `python -m pytest -q`.
+Evaluation details: `evaluation/README.md`. Tests (184): `python -m pytest -q`.
 
 ## How it is built
 
@@ -163,7 +176,7 @@ FastAPI backend ─── SQLite: projects, labels, images, boxes, AI suggestion
 | `dataset/` | The exported annotated dataset (COCO, with images) |
 | `templates/` | Example label sets to import |
 | `notes/`, `docs/` | Findings and failure cases; effort study protocol |
-| `tests/` | 179 automated tests |
+| `tests/` | 184 automated tests |
 
 ## Limitations
 

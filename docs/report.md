@@ -74,7 +74,7 @@ Choices and reasons:
 - **Image conversion at upload**: browser, model and stored boxes always see the same pixels.
 - **Docker**: CPU by default (any grader machine), optional GPU file; data in `./data`.
 
-Tests: 179 automated tests (`python -m pytest -q`), incl. metric agreement with pycocotools,
+Tests: 184 automated tests (`python -m pytest -q`), incl. metric agreement with pycocotools,
 export → import round trip, a tiny random RT-DETR running the full training pipeline.
 
 ---
@@ -88,7 +88,7 @@ export → import round trip, a tiny random RT-DETR running the full training pi
 | Size | 620 MB, ~155 M parameters | 81 MB, ~20 M parameters | 375 MB, ~94 M parameters |
 | Pretrained on | Web image-text data + detection data | COCO 2017 (80 classes) | SA-1B (11 M images, 1.1 B masks) |
 | Role | Zero-shot suggestions for any label | Fine-tuned project model | Outline of what the user clicks/boxes |
-| Speed (GTX 1650 / CPU in Docker) | ~1 s / ~13 s per image | 0.075 s / 0.7-0.8 s per image | first click on an image ~0.5 s (embedding), each further click ~0.1 s; first use loads the model (~25 s); CPU: not measured yet |
+| Speed (GTX 1650 / CPU in Docker) | ~1 s / ~13 s per image | 0.075 s / 0.7-0.8 s per image | first prompt on an image 0.82 s (median, includes the encoder), each further prompt 40 ms; first use loads the model (~25 s); CPU: not measured yet |
 
 **Our own code around OWLv2**: prompts from labels; decoding (sigmoid scores, boxes from the
 padded square, every label scores every patch, ignore prompts, NMS, max 100 per label).
@@ -115,10 +115,14 @@ so it was added as the **second model** (smart select, below).
   then 0.095 s per click on the same image.
 - One click is ambiguous (shirt or whole person?): SAM returns 3 candidates, we keep the one with
   the highest predicted IoU. With several clicks or a box we ask for a single mask.
-- Mask → polygon is our own code (no OpenCV): keep the largest 8-connected region and fill holes
-  (SciPy labelling), trace the outer boundary with Moore-neighbour tracing (Jacob's stopping
-  criterion), simplify with Douglas-Peucker (epsilon 1.5 px). A bicycle mask became a 93-point
-  polygon. 8 unit tests (square, L-shape, disc area within 8 %, one-pixel lines, holes).
+- Mask → polygon is our own code (no OpenCV): split the mask into 8-connected pieces and fill
+  holes (SciPy labelling); a **box** prompt keeps every piece of at least 5 % of the largest
+  (a person cut in two by a table stays one person), a **click** keeps the piece under the click;
+  trace each outer boundary with Moore-neighbour tracing (Jacob's stopping criterion), simplify
+  with Douglas-Peucker (epsilon 1.5 px), and join several pieces into one outline with zero-width
+  bridges (keyhole trick), so the export stays one polygon per object. A bicycle mask became a
+  93-point polygon. 10 unit tests (square, L-shape, disc area within 8 %, one-pixel lines, holes,
+  several pieces, clicked piece). Both piece rules came from the evaluation in 5.8.
 - Boxes from SAM are stored with `origin = "sam"` and the polygon, and exported as COCO
   `segmentation`. Moving/resizing a box moves/scales its outline. **O** gives an existing box or
   AI suggestion an outline (OWLv2 finds and names, SAM outlines: the two models combined).
@@ -218,6 +222,45 @@ correctly "not enough history".
 | Bright shirts as vests, nested glove boxes, bare hands as gloves | first experiments, `notes/failure_cases.md` | Colour bias; NMS limits |
 | GTX 1650 wrong in fp16 | mAP 0.000 vs 0.924 | Hardware; fp16 switched off there |
 
+### 5.8 SAM outline quality (`results/sam_quality/`, `evaluation/experiments/sam_quality.py`)
+
+No mask labels in our test sets, so SAM is scored by **box IoU**: the box around the outline the
+app stores (after our polygon code) against the labelled box. 3,967 objects, 3 domains, two prompts
+per object: the labelled box (as **O**) and one click at the box centre (as Smart select).
+
+| Domain | Objects | Box prompt: mean IoU | IoU >= 0.5 | IoU >= 0.75 | One click: mean IoU | IoU >= 0.5 |
+|---|---:|---:|---:|---:|---:|---:|
+| COCO everyday | 2335 | **0.851** | 98 % | 84 % | 0.540 | 55 % |
+| SH17 workplace | 687 | **0.808** | 96 % | 72 % | 0.453 | 45 % |
+| BCCD microscope | 945 | **0.705** | 95 % | 36 % | 0.535 | 64 % |
+
+Speed (GTX 1650): first prompt on an image 0.82 s (median, includes the encoder), every further
+prompt 40 ms.
+
+**The evaluation changed the app.** The first version kept only the largest piece of SAM's mask:
+
+| Mean IoU | Box: SAM raw mask | Box: largest piece (before) | Box: all pieces (now) | Click: largest (before) | Click: clicked piece (now) |
+|---|---:|---:|---:|---:|---:|
+| COCO | 0.865 | 0.803 | **0.851** | 0.539 | 0.540 |
+| SH17 | 0.826 | 0.766 | **0.808** | 0.450 | 0.453 |
+| BCCD | 0.708 | 0.704 | 0.705 | 0.535 | 0.535 |
+
+A box often holds an object split into pieces (occlusion), and dropping pieces cost up to 0.05.
+For clicks the mean barely moves, but the example figure showed outlines far from the click
+(the largest piece was a different object, 73 of 3,967 objects lost > 0.2 IoU); now the clicked
+piece is kept.
+
+Reading: with a box SAM outlines tightly in every domain, even microscope images it never saw
+(95 % of cells at IoU >= 0.5). One click is ambiguous: SAM picks a part or a neighbour
+(laptop 0.24: screen only; skis 0.14; couch, bench, train under 0.3; small SH17 objects 0.24),
+while compact objects work (elephant, apple, phone, ball, helmet: 0.70-0.79). Weakest box
+result: platelets (0.49), tiny and low-contrast. Advice built into the app's help: drag a box
+for thin, large or composite objects, add clicks (Shift+click to exclude). Figure with the best
+and worst single clicks: `results/sam_quality/examples.jpg` (failures: the click lands on the
+ground around a tiny person, on the logo of a truck, on dark clothing, on a hand over a laptop).
+Limits of the measure: box IoU shows extent, not boundary detail; the click at the box centre
+is a pessimistic stand-in for a user, who clicks on the object and adds clicks.
+
 ### 5.7 Geospatial check, visual only (`results/geospatial_demo/`)
 
 OpenAerialMap, 8 views, CC BY 4.0: cars found on city streets (21, best 0.50), buildings
@@ -230,8 +273,9 @@ found; trees not found with any prompt; roads as large boxes.
 - Zero-shot fails far from web photos (microscopy, overhead trees): review and fine-tuning must carry it.
 - Effort study: one annotator, 20 images per set, one domain (wide interval 22-74%).
 - One model per project, although the best model differs per label (SH17: RT-DETR for person/head, OWLv2 for the rest).
-- Outlines come only from SAM (no manual polygon editing of single points); SAM's accuracy was
-  checked visually, not measured with mask IoU (no mask ground truth in our test sets).
+- Outlines come only from SAM (no manual polygon editing of single points); SAM is measured with
+  box IoU (5.8), not mask IoU: our test sets have no mask labels (COCO's masks would need the full
+  COCO annotation download).
 - SAM in Docker on CPU not measured yet (encoder expected several seconds per image).
 - No user accounts yet; public deployment (Hugging Face Spaces) planned.
 - SH17 labels are themselves incomplete; quality numbers measure agreement with SH17.
