@@ -21,6 +21,7 @@ const state = {
   models: [],         // OWLv2 plus every trained model the server has
   switchingModel: false, // true while the project changes model: no suggestions meanwhile
   modelReady: false,  // has the server finished loading the model?
+  samReady: false,    // has the server loaded SAM (the smart-select model)?
 };
 
 const $ = (id) => document.getElementById(id);
@@ -74,11 +75,21 @@ const canvas = new AnnotationCanvas($("canvas"), {
   onChange(kind, details = {}) {
     state.dirty = true;
     logEvent(kind, { box_count: canvas.boxes.length, ...details });
+    if (kind === "sam_accepted") setStatus(`Kept the SAM outline as "${details.class_name}". Click the next object.`);
     renderBoxList();
     renderProposalList();
   },
   onTick(kind, details) {
     logEvent(kind, details);   // ticking is work too: the effort study counts it
+  },
+  onSegment: samSegment,
+  onDraw: placeSamPicker,
+  onSamState(sam) {
+    renderSamPicker(sam);
+    if (sam.busy) setStatus(state.samReady ? "SAM is outlining..." : "Loading SAM (first time takes about 20 s)...");
+    else if (sam.error) setStatus(`SAM: ${sam.error}`, true);
+    else if (sam.result) setStatus(`SAM outline ready (quality ${Math.round(sam.result.score * 100)}%). ` +
+                                   "Pick its label above the outline (or 1-9). Click to add, Shift+click to remove, Esc to cancel.");
   },
   onSelect(index) {
     renderBoxList();
@@ -284,6 +295,109 @@ async function suggest() {
   }
 }
 
+// ---------- smart select: SAM outlines what you click ----------
+
+async function samSegment(prompt) {
+  const image = state.images[state.index];
+  if (!image) throw new Error("no image open");
+  const started = performance.now();
+  try {
+    const result = await api("POST", `/api/images/${image.id}/segment`, prompt);
+    state.samReady = true;
+    logEvent("sam_segmented", {
+      points: prompt.points.length, box: Boolean(prompt.box), score: result.score,
+      seconds: result.seconds, round_trip: Math.round(performance.now() - started) / 1000,
+    });
+    refreshSamStatus();
+    return result;
+  } catch (err) {
+    setStatus(`SAM: ${err.message}`, true);
+    throw err;
+  }
+}
+
+// The label picker that floats above SAM's outline: one click on a label keeps the outline
+// as a box of that label. Enter keeps it with the label already chosen.
+function renderSamPicker(sam) {
+  const picker = $("sam-picker");
+  if (!sam.result || sam.busy || !state.project) {
+    picker.hidden = true;
+    return;
+  }
+  picker.innerHTML = "";
+  state.project.classes.forEach((name, i) => {
+    const button = document.createElement("button");
+    button.className = name === canvas.currentClass ? "active" : "";
+    button.title = `Keep as "${name}"` + (i < 9 ? ` (${i + 1})` : "");
+    button.innerHTML = `<span class="swatch" style="background:${colorFor(name)}"></span><span class="label"></span>` +
+                       (i < 9 ? `<kbd>${i + 1}</kbd>` : "");
+    button.querySelector(".label").textContent = name;
+    button.onmousedown = (e) => e.stopPropagation();
+    button.onclick = () => keepSamAs(name);
+    picker.appendChild(button);
+  });
+  picker.hidden = false;
+  placeSamPicker();
+}
+
+// Just above the outline's box; below it when there is no room above. Always inside the view.
+function placeSamPicker() {
+  const picker = $("sam-picker");
+  const result = canvas.sam.result;
+  if (!result || canvas.sam.busy) {
+    picker.hidden = true;
+    return;
+  }
+  if (picker.hidden) return;
+  const [x, y, w, h] = result.box;
+  const top = canvas.toScreen({ x, y });
+  const bottom = canvas.toScreen({ x: x + w, y: y + h });
+  const wrap = picker.parentElement.getBoundingClientRect();
+  const left = Math.min(Math.max(top.x, 6), wrap.width - picker.offsetWidth - 6);
+  let y0 = top.y - picker.offsetHeight - 8;
+  if (y0 < 6) y0 = Math.min(bottom.y + 8, wrap.height - picker.offsetHeight - 6);
+  picker.style.left = `${Math.max(left, 6)}px`;
+  picker.style.top = `${Math.max(y0, 6)}px`;
+}
+
+function keepSamAs(name) {
+  setCurrentClass(name);
+  canvas.confirmSam();
+}
+
+function setTool(tool) {
+  canvas.setTool(tool);
+  $("tool-box").classList.toggle("active", tool === "box");
+  $("tool-sam").classList.toggle("active", tool === "sam");
+  logEvent("tool_changed", { tool });
+  if (tool === "sam") {
+    setStatus("Smart select: click an object (Shift+click: not this part) or drag a box around it.");
+    if (!state.samReady) api("POST", "/api/sam/load").then(refreshSamStatus).catch(() => {});
+  }
+}
+
+// O: SAM outlines the selected box or suggestion.
+async function outlineSelected() {
+  if (canvas.selected < 0 && canvas.selectedProposal < 0) {
+    return setStatus("Select a box or suggestion first, then press O to outline it.");
+  }
+  setStatus(state.samReady ? "SAM is outlining the box..." : "Loading SAM (first time takes about 20 s)...");
+  await canvas.outlineSelected();
+  if (!$("status").classList.contains("error")) setStatus("Outline added to the box.");
+}
+
+async function refreshSamStatus() {
+  try {
+    const s = await api("GET", "/api/sam/status");
+    state.samReady = s.loaded;
+    $("sam-status").textContent = s.loaded ? `SAM: ready on ${s.device}`
+      : canvas.tool === "sam" ? "SAM: loading..." : "SAM: loads when you first use Smart select";
+    if (!s.loaded && canvas.tool === "sam") setTimeout(refreshSamStatus, 2000);
+  } catch {
+    $("sam-status").textContent = "SAM: status unknown";
+  }
+}
+
 // ---------- which model makes the suggestions ----------
 
 async function loadModels() {
@@ -375,8 +489,13 @@ function updateAiControls() {
     ? "Accept the ticked suggestions, drop the unticked ones, save, and open the next image (Enter)"
     : "Save and open next image (Enter)";
   const newCount = state.images.filter((img) => img.status === "new" && img.annotation_count === 0).length;
+  const unfinishedCount = state.images.filter((img) => img.status !== "done" && !img.pending_count).length;
   $("auto-label").disabled = !assisted || state.autoLabelling || newCount === 0;
-  if (!state.autoLabelling) setButton("auto-label", "bolt", `Auto-label new images (${newCount})`);
+  $("auto-label-all").disabled = !assisted || state.autoLabelling || unfinishedCount === 0;
+  if (!state.autoLabelling) {
+    setButton("auto-label", "bolt", `Auto-label new images (${newCount})`);
+    setButton("auto-label-all", "stack-2", `Auto-label all unfinished (${unfinishedCount})`);
+  }
 }
 
 function renderThresholdHint() {
@@ -409,12 +528,12 @@ async function loadAiConfig() {
 
 // ---------- auto-label ----------
 
-async function startAutoLabel() {
+async function startAutoLabel(scope = "new") {
   if (!state.project || state.mode !== "assisted") return;
   if (state.dirty && !(await save("in_progress"))) return;
   try {
-    const job = await api("POST", `/api/projects/${state.project.id}/auto-label`, {});
-    logEvent("auto_label_started", { images: job.total });
+    const job = await api("POST", `/api/projects/${state.project.id}/auto-label`, { scope });
+    logEvent("auto_label_started", { images: job.total, scope });
     watchAutoLabel();
   } catch (err) {
     setStatus(`Auto-label failed: ${err.message}`, true);
@@ -641,6 +760,14 @@ function highlightClass(name) {
   }
 }
 
+function originBadge(box) {
+  const [cls, text, title] = { model: ["ai", "AI", "Suggested by the detector"],
+                               sam: ["sam", "SAM", "Outlined by SAM"] }[box.origin] ?? ["hand", "hand", "Drawn by hand"];
+  const outline = box.polygon && box.origin !== "sam"
+    ? '<span class="origin sam" title="Has an outline from SAM"><i class="ti ti-shape" aria-hidden="true"></i></span>' : "";
+  return `<span class="origin ${cls}" title="${title}">${text}</span>${outline}`;
+}
+
 function renderBoxList() {
   const list = $("box-list");
   list.innerHTML = "";
@@ -649,7 +776,7 @@ function renderBoxList() {
     li.className = i === canvas.selected ? "active" : "";
     li.innerHTML = `<span class="swatch" style="background:${colorFor(box.class_name)}"></span>
                     <span class="label"></span>
-                    <span class="origin ${box.origin === "model" ? "ai" : "hand"}" title="${box.origin === "model" ? "From the AI" : "Drawn by hand"}">${box.origin === "model" ? "AI" : "hand"}</span>
+                    ${originBadge(box)}
                     <span class="size">${Math.round(box.w)}×${Math.round(box.h)}</span>`;
     li.querySelector(".label").replaceWith(labelSelect(box.class_name, (name) => canvas.relabelBox(i, name)));
     li.onclick = () => canvas.select(i);
@@ -667,6 +794,7 @@ document.addEventListener("keydown", (e) => {
   if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); save("done"); }
   else if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); canvas.undo(); }
   else if (ctrl) return;   // leave other Ctrl shortcuts (copy, select all) to the browser
+  else if (e.key === "Backspace" && canvas.hasSamPreview()) { e.preventDefault(); canvas.undoSamPoint(); }
   else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); canvas.deleteSelected(); }
   else if (e.key === "Tab") { e.preventDefault(); canvas.cycleProposal(e.shiftKey ? -1 : 1); }
   else if (e.key.toLowerCase() === "a" && e.shiftKey) { if (state.mode === "assisted") canvas.acceptAllVisible(); }
@@ -674,15 +802,21 @@ document.addEventListener("keydown", (e) => {
   else if (e.key.toLowerCase() === "x") canvas.rejectProposal();
   else if (e.key.toLowerCase() === "t") canvas.toggleTick();
   else if (e.key.toLowerCase() === "s") suggest();
+  else if (e.key === "Enter" && canvas.hasSamPreview()) { e.preventDefault(); canvas.confirmSam(); }
   else if (e.key === "Enter") { e.preventDefault(); saveAndNext(); }
   else if (e.key === "ArrowRight") openImage(state.index + 1);
   else if (e.key === "ArrowLeft") openImage(state.index - 1);
+  else if (e.key === "Escape" && canvas.hasSamPreview()) canvas.cancelSam();
   else if (e.key === "Escape") canvas.select(-1);
+  else if (e.key.toLowerCase() === "m") setTool(canvas.tool === "sam" ? "box" : "sam");
+  else if (e.key.toLowerCase() === "b") setTool("box");
+  else if (e.key.toLowerCase() === "o") outlineSelected();
   else if (e.key.toLowerCase() === "f") canvas.fitToView();
   else if (e.key === " ") { e.preventDefault(); canvas.panKeyDown = true; }
   else if (/^[1-9]$/.test(e.key) && state.project) {
     const name = state.project.classes[Number(e.key) - 1];
-    if (name) chooseClass(name);
+    if (name && canvas.sam.result && !canvas.sam.busy) keepSamAs(name);
+    else if (name) chooseClass(name);
   }
 });
 
@@ -725,7 +859,8 @@ $("mode-select").onchange = (e) => {
   updateAiControls();
 };
 $("suggest").onclick = suggest;
-$("auto-label").onclick = startAutoLabel;
+$("auto-label").onclick = () => startAutoLabel("new");
+$("auto-label-all").onclick = () => startAutoLabel("unfinished");
 $("model-select").onchange = (e) => { chooseModel(e.target.value); e.target.blur(); };
 $("per-class").onchange = (e) => {
   canvas.setUsePerClass(e.target.checked);
@@ -757,9 +892,13 @@ $("next").onclick = () => openImage(state.index + 1);
 $("fit").onclick = () => canvas.fitToView();
 $("delete").onclick = () => canvas.deleteSelected();
 $("undo").onclick = () => canvas.undo();
+$("tool-box").onclick = () => setTool("box");
+$("tool-sam").onclick = () => setTool("sam");
+$("outline").onclick = outlineSelected;
 
 updateAiControls();
 refreshModelStatus();
+refreshSamStatus();
 loadModels();
 // A job may still be running from before a page reload: keep showing its progress.
 api("GET", "/api/auto-label").then((job) => { if (job.running) watchAutoLabel(); }).catch(() => {});

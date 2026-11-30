@@ -310,12 +310,14 @@ def get_image(image_id: int) -> dict | None:
 
 
 def list_images(project_id: int) -> list[dict]:
-    """All images of a project, each with the number of boxes it has."""
+    """All images of a project, each with its number of boxes and of suggestions waiting for review."""
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT images.*, "
             "  (SELECT COUNT(*) FROM annotations WHERE annotations.image_id = images.id) "
-            "  AS annotation_count "
+            "  AS annotation_count, "
+            "  (SELECT COUNT(*) FROM proposals WHERE proposals.image_id = images.id "
+            "   AND proposals.decision = 'pending') AS pending_count "
             "FROM images WHERE project_id = ? ORDER BY id",
             (project_id,),
         ).fetchall()

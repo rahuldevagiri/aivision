@@ -69,9 +69,10 @@ Set `PRELOAD_MODELS=1` to load the model at start instead of on the first sugges
 |---|---|
 | **Any labels, any domain** | Labels are per project and managed in the app (add, rename, recolour, delete, reorder). Uploads accept JPEG, PNG, WebP, BMP, GIF, TIFF, 16-bit and float images, and DICOM medical scans; drag and drop works. |
 | **Zero-shot AI suggestions** | OWLv2 finds any label by its name, with no training. Each label can get its own prompt ("a red blood cell") and an ignore list for look-alikes. |
-| **Auto-label, then review** | One click labels every new image in the background. Each image waits for a person: untick or reject wrong boxes, fix others, Enter accepts the rest. Nothing becomes a label unchecked. |
+| **Auto-label, then review** | One click labels every new image in the background, or every unfinished image (**Auto-label all unfinished**: keeps boxes you drew, skips images marked Done). Each image waits for a person: untick or reject wrong boxes, fix others, Enter accepts the rest. Nothing becomes a label unchecked. |
 | **Thresholds that learn** | From your reviewed images the app measures, per label and per model, which score threshold works best, and offers it with one click. |
 | **Your own trained model** | Fine-tune RT-DETR on an export of your reviewed labels (our own training loop, on Kaggle's free GPU), drop it into `data/models/`, and choose it per project. |
+| **Smart select with SAM** | Second model: click an object (or drag a box) and SAM outlines it exactly; Enter keeps it as a box with a polygon. **O** adds an outline to any box or AI suggestion. Outlines are exported as COCO segmentation. |
 | **Fix any label in one click** | Every AI suggestion and every box has a label dropdown: a wrong label is corrected without redrawing (and counted as an edit in the statistics). |
 | **Standard import and export** | Import a COCO dataset zip (from this app, Roboflow, CVAT and others) as a ready project; export COCO, YOLO and Pascal VOC, each as a zip with the images. |
 | **Measured, not assumed** | Every action is logged with time and mode (manual or AI-assisted); the effort study reads that log. |
@@ -83,9 +84,11 @@ Set `PRELOAD_MODELS=1` to load the model at start instead of on the first sugges
 2. **Upload images**, or drop them on the page.
 3. Label by hand: pick a label (**1–9**), drag a box; **Enter** saves and opens the next image.
 4. Or with the AI: set **Mode: AI-assisted**, then **S** for suggestions on this image or
-   **Auto-label new images** for all. Review: untick or **X** wrong ones, pick the right label in a
+   **Auto-label new images** / **Auto-label all unfinished** for the whole project. Review: untick or **X** wrong ones, pick the right label in a
    suggestion's dropdown, **Enter** accepts the ticked ones.
-5. **Export** in the top bar.
+5. Exact outlines: press **M** (Smart select), click the object (Shift+click: not this part) or
+   drag a box around it, then click its label in the picker above the outline (or press **1–9**). SAM (375 MB) downloads on first use.
+6. **Export** in the top bar.
 
 All keyboard shortcuts are listed in the app's **Shortcuts** panel.
 
@@ -134,7 +137,7 @@ python scripts/effort_study.py setup / analyse          # effort study, see docs
 ```
 
 Fine-tuning: `training/README.md` and the Kaggle notebook `training/kaggle_finetune.ipynb`.
-Evaluation details: `evaluation/README.md`. Tests (164): `python -m pytest -q`.
+Evaluation details: `evaluation/README.md`. Tests (179): `python -m pytest -q`.
 
 ## How it is built
 
@@ -144,13 +147,14 @@ browser (HTML, CSS, JavaScript; canvas drawing, no framework)
 FastAPI backend ─── SQLite: projects, labels, images, boxes, AI suggestions and their review decisions, events
    │
    ├── OWLv2 (zero-shot, text prompts)        ┐ same interface; decoding, thresholds,
-   └── RT-DETR (fine-tuned, per project)      ┘ matching and metrics are our own code
+   ├── RT-DETR (fine-tuned, per project)      ┘ matching and metrics are our own code
+   └── SAM (outlines on click; mask → polygon is our own code)
 ```
 
 | Folder | Content |
 |---|---|
 | `backend/app/` | API (`main.py`), database, upload conversion, export, auto-label job, threshold learning |
-| `backend/app/models/` | OWLv2 and trained RT-DETR detectors |
+| `backend/app/models/` | OWLv2 and trained RT-DETR detectors, SAM segmenter |
 | `backend/app/static/` | The web page |
 | `training/` | Fine-tuning: data and augmentation, training loop, prediction, Kaggle notebook |
 | `evaluation/` | Metrics, prediction and scoring scripts, experiments |
@@ -159,7 +163,7 @@ FastAPI backend ─── SQLite: projects, labels, images, boxes, AI suggestion
 | `dataset/` | The exported annotated dataset (COCO, with images) |
 | `templates/` | Example label sets to import |
 | `notes/`, `docs/` | Findings and failure cases; effort study protocol |
-| `tests/` | 164 automated tests |
+| `tests/` | 179 automated tests |
 
 ## Limitations
 
@@ -168,7 +172,7 @@ FastAPI backend ─── SQLite: projects, labels, images, boxes, AI suggestion
 - The effort study has one annotator and 20 images per set: the saving is clear, its size uncertain
   (95% interval 22% to 74% of the manual time).
 - A project uses one model for all labels, although the best model can differ per label.
-- Boxes only; polygons are stored and exported but cannot be drawn yet.
+- Outlines come from SAM only; single polygon points cannot be edited by hand.
 
 ## References and licences
 

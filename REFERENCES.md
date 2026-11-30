@@ -41,7 +41,7 @@ The app itself is not built around any of them.
 | SQLite (Python standard library) | Database | Public domain |
 | pytest | Automated tests | MIT |
 | PyTorch | Running the AI models | BSD-3-Clause |
-| Hugging Face Transformers | Loading OWLv2 and RT-DETR, and RT-DETR's matching loss | Apache 2.0 |
+| Hugging Face Transformers | Loading OWLv2, RT-DETR and SAM, and RT-DETR's matching loss | Apache 2.0 |
 | torchvision | Non-maximum suppression (`nms`) | BSD-3-Clause |
 | NumPy | IoU, precision, recall and mAP in our own metrics code | BSD-3-Clause |
 | Matplotlib | Precision-recall plots in the evaluation | PSF-based (Matplotlib License) |
@@ -60,3 +60,9 @@ The app itself is not built around any of them.
   DETRs Beat YOLOs on Real-time Object Detection. *CVPR 2024*. arXiv:2304.08069. License: Apache 2.0.
   Pretrained on COCO 2017 (80 classes); fine-tuned with our own training loop (`training/train.py`)
   on reviewed boxes. Weights from Hugging Face, trained on Kaggle, run locally.
+
+- **SAM, Segment Anything** (`facebook/sam-vit-base`): Kirillov, A., Mintun, E., Ravi, N., Mao, H.,
+  Rolland, C., Gustafson, L., Xiao, T., Whitehead, S., Berg, A. C., Lo, W.-Y., Dollár, P., & Girshick, R. (2023).
+  Segment Anything. *ICCV 2023*. arXiv:2304.02643. License: Apache 2.0.
+  Used for smart select: turns a click or box into a mask; our own code turns the mask into a polygon.
+  Weights downloaded from Hugging Face and run locally.

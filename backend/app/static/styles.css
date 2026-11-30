@@ -169,6 +169,8 @@ select.relabel:hover, select.relabel:focus { border-color: var(--border-strong);
 .origin { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; border-radius: 5px; padding: 1px 6px; }
 .origin.ai { background: var(--violet-soft); color: var(--violet); }
 .origin.hand { background: #eef1f6; color: #5b6478; }
+.origin.sam { background: #e6f6f4; color: var(--teal); }
+.origin + .origin { margin-left: -4px; }
 
 /* ---------- labels ---------- */
 .classes { display: flex; flex-direction: column; gap: 6px; }
@@ -187,6 +189,17 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); background: #f1f3
   background-size: 18px 18px;
 }
 .canvas-wrap canvas { position: absolute; inset: 0; display: block; }
+.sam-picker {
+  position: absolute; z-index: 2; display: flex; flex-wrap: wrap; gap: 4px; max-width: min(420px, 90%);
+  padding: 5px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(20, 24, 40, .18);
+}
+.sam-picker[hidden] { display: none; }
+.sam-picker button { padding: 3px 8px; font-size: 12px; gap: 5px; border-color: var(--border); }
+.sam-picker button:hover { background: var(--accent-soft); }
+.sam-picker button.active { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.sam-picker .swatch { width: 10px; height: 10px; }
+.sam-picker kbd { padding: 0 4px; font-size: 10px; }
 .toolbar {
   display: flex; align-items: center; gap: 6px;
   padding: 8px 10px;
@@ -197,6 +210,8 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); background: #f1f3
 }
 .toolbar button.icon { border-color: transparent; background: transparent; }
 .toolbar button.icon:hover { background: var(--accent-soft); }
+.tools { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: #f1f3f8; }
+.toolbar .tools button.icon.active { background: var(--panel); color: var(--accent); box-shadow: var(--shadow); font-weight: 600; }
 .spacer { flex: 1; }
 
 /* ---------- AI panel ---------- */

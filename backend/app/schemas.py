@@ -104,7 +104,7 @@ class AnnotationIn(BaseModel):
     w: float = Field(gt=0)
     h: float = Field(gt=0)
     polygon: list[list[float]] | None = None
-    origin: Literal["manual", "model"] = "manual"
+    origin: Literal["manual", "model", "sam"] = "manual"   # drawn by hand, suggested by a detector, outlined by SAM
     proposal_id: int | None = None
 
 
@@ -123,10 +123,27 @@ class ProposalRequest(BaseModel):
     prompts: dict[str, str | None] | None = None
 
 
+class SegmentRequest(BaseModel):
+    """A SAM prompt: clicks ([x, y, 1] on the object, [x, y, 0] on what is not the object)
+    and/or a box [x, y, w, h], all in image pixels."""
+    points: list[tuple[float, float, int]] = Field(default_factory=list, max_length=50)
+    box: tuple[float, float, float, float] | None = None
+
+    @field_validator("points")
+    @classmethod
+    def labels_are_0_or_1(cls, points):
+        if any(label not in (0, 1) for _, _, label in points):
+            raise ValueError("a point's label must be 1 (object) or 0 (not the object)")
+        return points
+
+
 class AutoLabelRequest(BaseModel):
     # Low on purpose: the browser hides weak proposals with per-class thresholds,
     # and the reviewer can still show them by lowering the confidence slider.
     threshold: float = Field(default=0.01, gt=0, lt=1)
+    # "new": only untouched images. "unfinished": every image not marked done that has no
+    # suggestions waiting yet, including images with some boxes drawn by hand.
+    scope: Literal["new", "unfinished"] = "new"
 
 
 class EventIn(BaseModel):

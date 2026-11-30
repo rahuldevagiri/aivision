@@ -53,10 +53,18 @@
     </aside>
 
     <section class="stage">
-      <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
+      <div class="canvas-wrap"><canvas id="canvas"></canvas>
+        <div id="sam-picker" class="sam-picker" role="toolbar" aria-label="Label for the outline" hidden></div>
+      </div>
       <div class="toolbar">
         <button id="prev" class="icon" title="Previous image (←)"><i class="ti ti-chevron-left" aria-hidden="true"></i>Prev</button>
         <button id="next" class="icon" title="Next image (→)">Next<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+        <span class="divider"></span>
+        <span class="tools" role="group" aria-label="Tool">
+          <button id="tool-box" class="icon active" title="Draw boxes by hand (B)"><i class="ti ti-square" aria-hidden="true"></i>Box</button>
+          <button id="tool-sam" class="icon" title="Smart select: SAM outlines the object you click or box (M)"><i class="ti ti-wand" aria-hidden="true"></i>Smart select</button>
+        </span>
+        <button id="outline" class="icon" title="Let SAM outline the selected box or suggestion (O)"><i class="ti ti-shape" aria-hidden="true"></i>Outline</button>
         <span class="divider"></span>
         <button id="fit" class="icon" title="Fit image to view (F)"><i class="ti ti-maximize" aria-hidden="true"></i>Fit</button>
         <button id="undo" class="icon" title="Undo (Ctrl+Z)"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>Undo</button>
@@ -78,8 +86,10 @@
           <div class="ai-buttons">
             <button id="suggest" class="primary" title="Ask the model for boxes on this image (S)"><i class="ti ti-wand" aria-hidden="true"></i>AI suggest</button>
             <button id="auto-label" class="secondary" title="Let the model label every new image in the background; you review them afterwards"><i class="ti ti-bolt" aria-hidden="true"></i>Auto-label new images</button>
+            <button id="auto-label-all" class="secondary" title="Let the model label every image not marked Done that has no suggestions yet, including images where you drew some boxes. Boxes you drew are kept; suggestions that repeat them are left out. You review afterwards."><i class="ti ti-stack-2" aria-hidden="true"></i>Auto-label all unfinished</button>
           </div>
           <span id="model-status" class="muted small">Model: checking...</span>
+          <span id="sam-status" class="muted small" title="SAM (Segment Anything) draws exact outlines: use Smart select (M) or Outline (O)">SAM: checking...</span>
           <label class="small check" title="Use each label's own threshold, set in Labels, Manage">
             <input id="per-class" type="checkbox" checked> Per-label thresholds
           </label>
@@ -125,6 +135,8 @@
         <p><b>Enter</b> save &amp; next · <b>Ctrl+S</b> save · <b>← →</b> switch image</p>
         <p><b>S</b> AI suggest · <b>Tab</b> next suggestion · <b>A</b> accept · <b>X/Del</b> reject · <b>Shift+A</b> accept all · <b>Double-click</b> accept</p>
         <p><b>Tick boxes</b> choose suggestions (all ticked at first) · <b>T</b> or <b>Ctrl+click</b> tick one</p>
+        <p><b>M</b> smart select (SAM) · <b>Click</b> object · <b>Shift+click</b> not this · <b>Drag</b> box · <b>Label above the outline</b> or <b>1–9</b> keep with that label · <b>Enter</b> keep · <b>Backspace</b> undo click · <b>Esc</b> cancel · <b>B</b> box tool</p>
+        <p><b>O</b> SAM outlines the selected box or suggestion</p>
         <p><b>Wrong label?</b> Pick the right one in the dropdown of the suggestion or box</p>
       </details>
     </aside>

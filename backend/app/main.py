@@ -17,14 +17,15 @@ from PIL import Image
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from app import calibrate, db, export, importer, storage
+from app import calibrate, db, export, geometry, importer, storage
 from app.autolabel import AutoLabelJob
 from app.models import rtdetr
 from app.models.owlv2 import Owlv2Detector
+from app.models.sam import SamSegmenter
 from app.prompts import build_prompts, default_prompt, effective_prompts
 from app.prompts import thresholds as label_thresholds
 from app.schemas import (AnnotationsSave, AutoLabelRequest, EventIn, LabelIn, LabelOrder, LabelSet,
-                         LabelUpdate, ProjectCreate, ProjectUpdate, ProposalRequest)
+                         LabelUpdate, ProjectCreate, ProjectUpdate, ProposalRequest, SegmentRequest)
 
 BOX_TOLERANCE_PX = 1.0
 STATIC_DIR = Path(__file__).parent / "static"
@@ -41,8 +42,26 @@ def get_detector() -> Owlv2Detector:
 
 auto_label_job = AutoLabelJob()
 
+# The second model: SAM outlines the object you click or box. Loaded on first use.
+segmenter = SamSegmenter()
+
+
+def get_segmenter() -> SamSegmenter:
+    """FastAPI dependency. Tests replace it with a fake, so they never load SAM."""
+    return segmenter
+
 # A project with no model chosen uses OWLv2: zero-shot, it works for any label name.
 OWLV2_NAME = Owlv2Detector.name
+
+
+def model_failed(model_name: str, exc: Exception) -> HTTPException:
+    """A model that cannot load or run: a sentence the page can show, not "Internal Server Error".
+    The usual cause on a laptop is memory (Windows: "paging file is too small", or CUDA out of memory)."""
+    text = str(exc)
+    if "paging file" in text or "out of memory" in text.lower() or isinstance(exc, MemoryError):
+        return HTTPException(503, f"Not enough memory to run {model_name}. Close other programs "
+                                  "(or stop the Docker container) and restart the app.")
+    return HTTPException(503, f"{model_name} failed: {text[:300]}")
 
 
 def detector_for(project: dict, owlv2):
@@ -392,7 +411,10 @@ def create_proposals(image_id: int, body: ProposalRequest,
 
     with Image.open(storage.image_path(image_id, image_row["file_name"])) as image:
         started = time.perf_counter()
-        detections = model.detect(image, prompts, threshold=body.threshold)
+        try:
+            detections = model.detect(image, prompts, threshold=body.threshold)
+        except Exception as exc:
+            raise model_failed(model.name, exc) from exc
         seconds = time.perf_counter() - started
 
     proposals = db.replace_pending_proposals(image_id, model.name, [asdict(d) for d in detections])
@@ -403,6 +425,40 @@ def create_proposals(image_id: int, body: ProposalRequest,
 def get_proposals(image_id: int) -> list[dict]:
     require_image(image_id)
     return db.list_proposals(image_id)
+
+
+@app.post("/api/images/{image_id}/segment")
+def segment(image_id: int, body: SegmentRequest, sam: SamSegmenter = Depends(get_segmenter)) -> dict:
+    """SAM: the outline of the object at the clicked points, or inside the box, as a polygon."""
+    image_row = require_image(image_id)
+    if not body.points and body.box is None:
+        raise HTTPException(422, "Click on an object or draw a box around it")
+    with Image.open(storage.image_path(image_id, image_row["file_name"])) as image:
+        started = time.perf_counter()
+        try:
+            mask, score = sam.segment(image, image_id, body.points, body.box)
+        except Exception as exc:
+            raise model_failed("SAM", exc) from exc
+        seconds = time.perf_counter() - started
+    result = geometry.mask_to_polygon(mask)
+    if result is None:
+        raise HTTPException(422, "SAM found no object there. Click inside the object.")
+    polygon, box = result
+    return {"polygon": polygon, "box": box, "score": round(score, 3), "seconds": round(seconds, 3),
+            "model": sam.name}
+
+
+@app.get("/api/sam/status")
+def sam_status(sam: SamSegmenter = Depends(get_segmenter)) -> dict:
+    return {"name": sam.name, "loaded": sam.loaded, "device": sam.device}
+
+
+@app.post("/api/sam/load", status_code=202)
+def sam_load(sam: SamSegmenter = Depends(get_segmenter)) -> dict:
+    """Load SAM in the background (the page calls this when the user picks the SAM tool)."""
+    if not sam.loaded:
+        threading.Thread(target=sam.load, daemon=True).start()
+    return {"name": sam.name, "loaded": sam.loaded}
 
 
 @app.get("/api/models/status")
@@ -419,16 +475,21 @@ def list_models() -> list[dict]:
 @app.post("/api/projects/{project_id}/auto-label", status_code=202)
 def start_auto_label(project_id: int, body: AutoLabelRequest,
                      model: Owlv2Detector = Depends(get_detector)) -> dict:
-    """Start labelling every new, unlabelled image of the project in the background."""
+    """Label images of the project in the background: the new, untouched ones (scope "new"),
+    or every image not finished yet that has no suggestions waiting (scope "unfinished")."""
     project = require_project(project_id)
     prompts = prompts_for_project(project, None)
     model = detector_for(project, model)
-    image_ids = [i["id"] for i in db.list_images(project_id)
-                 if i["status"] == "new" and i["annotation_count"] == 0]
+    images = db.list_images(project_id)
+    if body.scope == "new":
+        image_ids = [i["id"] for i in images if i["status"] == "new" and i["annotation_count"] == 0]
+    else:
+        image_ids = [i["id"] for i in images if i["status"] != "done" and i["pending_count"] == 0]
     if not image_ids:
-        raise HTTPException(422, "No new, unlabelled images to auto-label")
+        raise HTTPException(422, "No new, unlabelled images to auto-label" if body.scope == "new"
+                            else "Every image is finished or already has suggestions to review")
     try:
-        return auto_label_job.start(project_id, image_ids, model, prompts, body.threshold)
+        return auto_label_job.start(project_id, image_ids, model, prompts, body.threshold, body.scope)
     except RuntimeError as exc:
         raise HTTPException(409, str(exc))
 

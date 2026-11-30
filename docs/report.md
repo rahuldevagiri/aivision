@@ -36,7 +36,8 @@ AI as an assistant whose every box a person reviews.
 | Any domain | Uploads JPEG, PNG, WebP, BMP, GIF, TIFF, 16-bit/float, DICOM; converted once to viewable 8-bit (contrast-stretched), EXIF rotation fixed, huge images scaled | Microscopy, medical, aerial and scanned images are not 8-bit JPEGs |
 | User-defined labels | Per project: add, rename (boxes follow), recolour, reorder, delete; label sets import/export as JSON | Professor's scope change: no labels in code |
 | Zero-shot AI (OWLv2) | Suggests boxes for any label name, no training; optional prompt per label and ignore list for look-alikes | Helps from the first image of a new domain |
-| Auto-label + review | Labels all new images in the background; each image waits for a person: tick, untick, reject, relabel, accept | Human in the loop: nothing becomes a label unchecked |
+| Auto-label + review | Labels all new images in the background, or with "Auto-label all unfinished" every image not marked done that has no suggestions yet (hand-drawn boxes kept; suggestions repeating them, same label and IoU >= 0.5, dropped; done images never touched); each image waits for a person: tick, untick, reject, relabel, accept | Human in the loop: nothing becomes a label unchecked |
+| Smart select (SAM) | Second model. Click an object (Shift+click: "not this part") or drag a box: SAM outlines it; a label picker floats just above the outline (follows zoom/pan), and one click on a label (or key 1-9) keeps it as a box of that label with a polygon. **O** outlines an existing box or AI suggestion | Exact outlines (segmentation) in one click instead of drawing polygons point by point; works on any image because SAM does not need class names |
 | One-click relabel | Label dropdown on every suggestion and box | A wrong AI label is fixed without redrawing; counted as "edited" |
 | Learned thresholds | Per label and per model, the best-F1 threshold from the user's own reviewed images, offered with one click | Replaces hand-tuning; adapts to each domain and model |
 | Own trained model | Fine-tune RT-DETR on an export (own training loop), choose it per project | Fixes domains where zero-shot fails |
@@ -45,7 +46,8 @@ AI as an assistant whose every box a person reviews.
 | One-command run | `docker compose up` (CPU), GPU variant | Reproducible grading |
 
 Design (style B): light, colourful workspace; thumbnails with status pills; AI panel;
-keyboard shortcuts for everything (S suggest, A accept, X reject, Enter accept and next).
+keyboard shortcuts for everything (S suggest, A accept, X reject, Enter accept and next,
+M smart select, O outline). Box/Smart select switch in the toolbar.
 
 Screenshots to take for the report: annotation screen with AI suggestions; label manager
 with the Learned column; auto-label review (purple "To review" pills); model choice.
@@ -59,7 +61,8 @@ Browser: HTML, CSS, JavaScript (canvas drawing, no framework)
    │  JSON over HTTP
 FastAPI backend ── SQLite (projects, labels, images, boxes, AI suggestions + review decisions, events)
    ├── OWLv2 detector (zero-shot)         ┐ same interface: detect(image, prompts)
-   └── RT-DETR detector (fine-tuned)      ┘
+   ├── RT-DETR detector (fine-tuned)      ┘
+   └── SAM segmenter: clicks/box → mask → our geometry.py → polygon
 Offline: training/ (own loop, Kaggle T4) · evaluation/ (own metrics) · scripts/ (datasets, effort study)
 ```
 
@@ -71,21 +74,21 @@ Choices and reasons:
 - **Image conversion at upload**: browser, model and stored boxes always see the same pixels.
 - **Docker**: CPU by default (any grader machine), optional GPU file; data in `./data`.
 
-Tests: 164 automated tests (`python -m pytest -q`), incl. metric agreement with pycocotools,
+Tests: 179 automated tests (`python -m pytest -q`), incl. metric agreement with pycocotools,
 export → import round trip, a tiny random RT-DETR running the full training pipeline.
 
 ---
 
 ## 4. Models and fine-tuning
 
-| | OWLv2 | RT-DETR-R18 |
-|---|---|---|
-| Checkpoint | `google/owlv2-base-patch16-ensemble` | `PekingU/rtdetr_r18vd` |
-| Paper | Minderer et al., NeurIPS 2023 | Zhao et al., CVPR 2024 |
-| Size | 620 MB, ~155 M parameters | 81 MB, ~20 M parameters |
-| Pretrained on | Web image-text data + detection data | COCO 2017 (80 classes) |
-| Role | Zero-shot suggestions for any label | Fine-tuned project model |
-| Speed (GTX 1650 / CPU in Docker) | ~1 s / ~13 s per image | 0.075 s / 0.7-0.8 s per image |
+| | OWLv2 | RT-DETR-R18 | SAM ViT-B |
+|---|---|---|---|
+| Checkpoint | `google/owlv2-base-patch16-ensemble` | `PekingU/rtdetr_r18vd` | `facebook/sam-vit-base` |
+| Paper | Minderer et al., NeurIPS 2023 | Zhao et al., CVPR 2024 | Kirillov et al., ICCV 2023 |
+| Size | 620 MB, ~155 M parameters | 81 MB, ~20 M parameters | 375 MB, ~94 M parameters |
+| Pretrained on | Web image-text data + detection data | COCO 2017 (80 classes) | SA-1B (11 M images, 1.1 B masks) |
+| Role | Zero-shot suggestions for any label | Fine-tuned project model | Outline of what the user clicks/boxes |
+| Speed (GTX 1650 / CPU in Docker) | ~1 s / ~13 s per image | 0.075 s / 0.7-0.8 s per image | first click on an image ~0.5 s (embedding), each further click ~0.1 s; first use loads the model (~25 s); CPU: not measured yet |
 
 **Our own code around OWLv2**: prompts from labels; decoding (sigmoid scores, boxes from the
 padded square, every label scores every patch, ignore prompts, NMS, max 100 per label).
@@ -97,8 +100,42 @@ clipping 0.1, validation mAP every epoch with our metrics, early stopping, best-
 thresholds saved with the model. From the library only: the network and its matching loss.
 Trained on Kaggle (T4): BCCD 10 min (best epoch 29 of 49), SH17 68 min (30 epochs).
 
+**Why OWLv2 as the base model (and not SAM).** The brief asks for a model that actively
+helps label, with labels the user defines. That needs open-vocabulary *detection*: understand
+a label name and find the matching objects alone. SAM (Meta, 2023) is just as recent but does
+*segmentation*: given a click or box from the user, it outlines that one object, without
+knowing what it is, so it cannot suggest labelled boxes by itself. Different tasks, not
+"more or less advanced". SAM complements a detector (detector finds and names, SAM outlines),
+so it was added as the **second model** (smart select, below).
+
+**SAM in the app (our own code around it, `backend/app/models/sam.py`, `backend/app/geometry.py`).**
+- SAM runs in two steps: the image encoder (slow, once per image) and the prompt decoder
+  (milliseconds per click). We cache the embedding of the last 4 images, so only the first click
+  on an image pays for the encoder. Measured on the GTX 1650: model load 26 s on first use,
+  then 0.095 s per click on the same image.
+- One click is ambiguous (shirt or whole person?): SAM returns 3 candidates, we keep the one with
+  the highest predicted IoU. With several clicks or a box we ask for a single mask.
+- Mask → polygon is our own code (no OpenCV): keep the largest 8-connected region and fill holes
+  (SciPy labelling), trace the outer boundary with Moore-neighbour tracing (Jacob's stopping
+  criterion), simplify with Douglas-Peucker (epsilon 1.5 px). A bicycle mask became a 93-point
+  polygon. 8 unit tests (square, L-shape, disc area within 8 %, one-pixel lines, holes).
+- Boxes from SAM are stored with `origin = "sam"` and the polygon, and exported as COCO
+  `segmentation`. Moving/resizing a box moves/scales its outline. **O** gives an existing box or
+  AI suggestion an outline (OWLv2 finds and names, SAM outlines: the two models combined).
+- Live check (vehicle image, GTX 1650): one click on the bicycle frame outlined only a sticker
+  (failure case: ambiguous click on a thin part); a dragged box around the bicycle gave the whole
+  bicycle (SAM quality 95 %). Lesson for users: drag a box for thin or complex objects, or add clicks.
+
+**Why OWLv2 among open-vocabulary detectors.** YOLO-World ships with Ultralytics (complete
+framework, course rule; AGPL). OWL-ViT v1 is the weaker predecessor. Grounding DINO is a real
+alternative we did not benchmark (future work: it would plug in as a third detector behind the
+same `detect()` interface and could be scored with the same scripts; postponed so the report and
+demo come first, and because an 8 GB laptop holds only one detector in memory at a time). OWLv2: Apache 2.0, native in Transformers,
+1 s per image on a 4 GB GPU, strong on rare classes through web-scale self-training.
+
 Not used, and why: YOLO/Ultralytics (complete framework = course rule; AGPL); OWLv2
-example-box queries (measured worse than text, see 5.5); SAM (not built: future work).
+example-box queries (measured worse than text, see 5.5); SAM 2 / HQ-SAM (newer, but the
+original SAM is enough for single images and is the best documented; possible upgrade).
 
 ---
 
@@ -193,7 +230,9 @@ found; trees not found with any prompt; roads as large boxes.
 - Zero-shot fails far from web photos (microscopy, overhead trees): review and fine-tuning must carry it.
 - Effort study: one annotator, 20 images per set, one domain (wide interval 22-74%).
 - One model per project, although the best model differs per label (SH17: RT-DETR for person/head, OWLv2 for the rest).
-- Boxes only: polygons are imported/exported but cannot be drawn (SAM click-to-segment = future work).
+- Outlines come only from SAM (no manual polygon editing of single points); SAM's accuracy was
+  checked visually, not measured with mask IoU (no mask ground truth in our test sets).
+- SAM in Docker on CPU not measured yet (encoder expected several seconds per image).
 - No user accounts yet; public deployment (Hugging Face Spaces) planned.
 - SH17 labels are themselves incomplete; quality numbers measure agreement with SH17.
 - CPU-only Docker is slow for OWLv2 (~13 s per image).
@@ -202,7 +241,7 @@ found; trees not found with any prompt; roads as large boxes.
 
 ## 7. References (full list in `REFERENCES.md`)
 
-Models: OWLv2 (Minderer et al. 2023), RT-DETR (Zhao et al. 2024).
+Models: OWLv2 (Minderer et al. 2023), RT-DETR (Zhao et al. 2024), SAM (Kirillov et al. 2023).
 Datasets: SH17 (Ahmad & Rahimi 2024, CC BY-NC-SA 4.0), COCO (Lin et al. 2014), BCCD (MIT),
 OpenAerialMap (CC BY 4.0). Libraries: PyTorch, Transformers, FastAPI, Pillow, pydicom,
 NumPy, SciPy, Matplotlib, pycocotools (test only), Tabler Icons.

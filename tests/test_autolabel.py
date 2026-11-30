@@ -147,3 +147,31 @@ def test_review_approve_and_reject(client):
     decisions = {p["class_name"]: p["decision"] for p in client.get(f"/api/images/{image_id}/proposals").json()}
     assert decisions == {"helmet": "accepted", "person": "rejected"}
     assert client.get(f"/api/images/{image_id}").json()["status"] == "done"
+
+
+def test_auto_label_all_unfinished_includes_started_images_and_skips_done_and_waiting(client, fake):
+    project_id, (new, started, done, waiting) = project_with_images(client, [(100, 80), (101, 80), (102, 80), (103, 80)])
+    # "started": one helmet box drawn by hand, at the same place the model will suggest a helmet.
+    helmet = {"class_name": "helmet", "x": 10, "y": 10, "w": 20, "h": 20}
+    client.put(f"/api/images/{started}/annotations", json={"annotations": [helmet], "status": "in_progress"})
+    client.put(f"/api/images/{done}/annotations", json={"annotations": [], "status": "done"})
+    client.post(f"/api/images/{waiting}/proposals", json={})   # already has suggestions to review
+    fake.seen.clear()
+
+    started_job = client.post(f"/api/projects/{project_id}/auto-label", json={"scope": "unfinished"})
+    assert started_job.status_code == 202 and started_job.json()["total"] == 2
+    wait_for_job(client)
+
+    assert sorted(fake.seen) == [(100, 80), (101, 80)]
+    # The hand-drawn helmet stays; the helmet suggestion repeating it is left out, the person is new.
+    assert [p["class_name"] for p in client.get(f"/api/images/{started}/proposals").json()] == ["person"]
+    assert len(client.get(f"/api/images/{started}/annotations").json()) == 1
+    assert client.get(f"/api/images/{started}").json()["status"] == "review"
+    assert client.get(f"/api/images/{done}").json()["status"] == "done"
+
+
+def test_auto_label_all_with_nothing_left(client):
+    project_id, (image,) = project_with_images(client, [(100, 80)])
+    client.put(f"/api/images/{image}/annotations", json={"annotations": [], "status": "done"})
+    response = client.post(f"/api/projects/{project_id}/auto-label", json={"scope": "unfinished"})
+    assert response.status_code == 422 and "finished" in response.json()["detail"]

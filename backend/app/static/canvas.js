@@ -2,6 +2,10 @@
 // move and resize boxes with the mouse. It also shows AI proposals as dashed boxes
 // that the user accepts (they become normal boxes) or rejects.
 //
+// Two tools: "box" draws boxes by hand; "sam" (smart select) sends clicks or a dragged
+// box to SAM, shows the outline it found as a preview, and Enter turns it into a box
+// with that outline (polygon).
+//
 // Two coordinate systems exist:
 //   image pixels  - where boxes are stored. They never change when you zoom.
 //   screen pixels - where the mouse is. They change with every zoom and pan.
@@ -13,13 +17,16 @@ const MAX_HISTORY = 100;   // undo steps kept
 const DRAG_THRESHOLD = 4;  // mouse must move this far (screen px) before a click becomes a drag
 
 export class AnnotationCanvas {
-  constructor(canvas, { colorFor, onChange, onSelect, onTick }) {
+  constructor(canvas, { colorFor, onChange, onSelect, onTick, onSegment, onSamState, onDraw }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.colorFor = colorFor;   // class name -> colour
     this.onChange = onChange;   // called after every edit, with the kind of edit and details
     this.onSelect = onSelect;   // called when the selected box or proposal changes
     this.onTick = onTick;       // called when the user ticks or unticks suggestions (counted as work)
+    this.onSegment = onSegment; // ({points, box}) -> Promise of {polygon, box, score}: asks SAM
+    this.onSamState = onSamState;   // called when the SAM preview starts, changes or ends
+    this.onDraw = onDraw;       // called after every redraw (zoom, pan...), to move things laid over the canvas
 
     this.image = null;
     this.boxes = [];
@@ -37,6 +44,9 @@ export class AnnotationCanvas {
     this.history = [];
     this.panKeyDown = false;    // true while the space bar is held
     this.autoFit = true;        // fit the image to the window whenever the window resizes
+    this.tool = "box";          // "box" or "sam"
+    this.sam = emptySam();      // clicks, box and outline of the smart-select preview
+    this.imageVersion = 0;      // changes with every image, so late SAM answers can be dropped
 
     this.bindMouse();
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
@@ -46,6 +56,8 @@ export class AnnotationCanvas {
 
   setImage(image, boxes, proposals = []) {
     this.image = image;
+    this.imageVersion += 1;
+    this.resetSam();
     this.boxes = boxes.map((b) => ({ ...b }));
     this.proposals = proposals.map((p) => ({ ...p }));
     this.knownProposalIds = new Set(proposals.map((p) => p.id));
@@ -60,6 +72,8 @@ export class AnnotationCanvas {
   // No image: for a project that has none yet.
   clear() {
     this.image = null;
+    this.imageVersion += 1;
+    this.resetSam();
     this.boxes = [];
     this.proposals = [];
     this.knownProposalIds = new Set();
@@ -137,6 +151,105 @@ export class AnnotationCanvas {
     this.boxes[this.selected].class_name = className;
     this.draw();
     this.onChange("box_relabelled");
+  }
+
+  // ---------- smart select (SAM) ----------
+
+  setTool(tool) {
+    this.tool = tool;
+    if (tool !== "sam") this.resetSam();
+    this.draw();
+  }
+
+  hasSamPreview() {
+    return this.sam.points.length > 0 || this.sam.box !== null;
+  }
+
+  resetSam() {
+    const had = this.hasSamPreview();
+    this.sam = emptySam();
+    if (had) this.onSamState?.(this.sam);
+  }
+
+  cancelSam() {
+    this.resetSam();
+    this.draw();
+  }
+
+  // Backspace: take back the last click (or the dragged box when no clicks are left).
+  undoSamPoint() {
+    if (this.sam.points.length) this.sam.points.pop();
+    else this.sam.box = null;
+    if (this.hasSamPreview()) this.runSam();
+    else this.cancelSam();
+  }
+
+  // Ask SAM for the outline of what the current clicks and box show. Only the newest
+  // answer counts: a click made while SAM was still busy replaces the older question.
+  async runSam() {
+    const request = ++this.sam.request;
+    const version = this.imageVersion;
+    this.sam.busy = true;
+    this.onSamState?.(this.sam);
+    this.draw();
+    try {
+      const result = await this.onSegment({
+        points: this.sam.points.map((p) => [p.x, p.y, p.label]),
+        box: this.sam.box && [this.sam.box.x, this.sam.box.y, this.sam.box.w, this.sam.box.h],
+      });
+      if (version !== this.imageVersion || request !== this.sam.request) return;
+      this.sam.result = result;
+      this.sam.error = null;
+    } catch (err) {
+      if (version !== this.imageVersion || request !== this.sam.request) return;
+      this.sam.result = null;
+      this.sam.error = err.message;
+    }
+    this.sam.busy = false;
+    this.onSamState?.(this.sam);
+    this.draw();
+  }
+
+  // Enter: the previewed outline becomes a box of the current label. False if there is none.
+  confirmSam() {
+    const r = this.sam.result;
+    if (!r || this.sam.busy || !this.currentClass) return false;
+    const [x, y, w, h] = r.box;
+    this.saveHistory();
+    this.boxes.push({ class_name: this.currentClass, x, y, w, h, polygon: r.polygon, origin: "sam" });
+    const score = r.score;
+    this.resetSam();
+    this.select(-1);
+    this.onChange("sam_accepted", { class_name: this.currentClass, score, points: r.polygon.length });
+    return true;
+  }
+
+  // O: let SAM outline the object inside the selected box (or suggestion, which is accepted
+  // first). The box keeps its size and place; it only gains an outline.
+  async outlineSelected() {
+    if (this.selectedProposal >= 0) {
+      const index = this.selectedProposal;
+      this.acceptProposal(index);
+      this.select(this.boxes.length - 1);   // the box just made from it
+    }
+    const box = this.boxes[this.selected];
+    if (!box || !this.onSegment) return;
+    const version = this.imageVersion;
+    let result;
+    try {
+      result = await this.onSegment({ points: [], box: [box.x, box.y, box.w, box.h] });
+    } catch {
+      return;   // the page has already said why
+    }
+    if (version !== this.imageVersion || !this.boxes.includes(box)) return;
+    this.saveHistory();
+    // SAM may spill a pixel or two over the box: keep the outline inside it.
+    box.polygon = result.polygon.map(([px, py]) => [
+      Math.min(Math.max(px, box.x), box.x + box.w),
+      Math.min(Math.max(py, box.y), box.y + box.h),
+    ]);
+    this.draw();
+    this.onChange("sam_outlined", { score: result.score, points: box.polygon.length });
   }
 
   undo() {
@@ -407,6 +520,13 @@ export class AnnotationCanvas {
       return;
     }
 
+    // Smart select: a click adds a point (Shift+click: "not this"), a drag gives SAM a box.
+    if (this.tool === "sam") {
+      this.action = { type: "sam-pending", startScreen: screen, start: this.clampToImage(start),
+                      label: event.shiftKey || event.altKey ? 0 : 1 };
+      return;
+    }
+
     const handle = this.handleAt(screen);
     if (handle) {
       this.saveHistory();
@@ -439,7 +559,13 @@ export class AnnotationCanvas {
       return;
     }
 
-    if (a.type === "pending") {
+    if (a.type === "sam-pending") {
+      if (Math.hypot(screen.x - a.startScreen.x, screen.y - a.startScreen.y) >= DRAG_THRESHOLD) {
+        this.action = { type: "sam-box", start: a.start, end: this.clampToImage(point) };
+      }
+    } else if (a.type === "sam-box") {
+      a.end = this.clampToImage(point);
+    } else if (a.type === "pending") {
       const distance = Math.hypot(screen.x - a.startScreen.x, screen.y - a.startScreen.y);
       if (distance < DRAG_THRESHOLD || !this.currentClass) return;
       this.select(-1);
@@ -457,11 +583,17 @@ export class AnnotationCanvas {
       // Clamp so the whole box stays inside the image.
       box.x = Math.min(Math.max(a.original.x + dx, 0), this.image.width - box.w);
       box.y = Math.min(Math.max(a.original.y + dy, 0), this.image.height - box.h);
+      if (a.original.polygon) {   // the outline moves with its box
+        const mx = box.x - a.original.x, my = box.y - a.original.y;
+        box.polygon = a.original.polygon.map(([px, py]) => [px + mx, py + my]);
+      }
       a.moved = true;
     } else if (a.type === "resize") {
       const fixed = this.corners(a.original)[opposite(a.handle)];
       const dragged = this.clampToImage(point);
-      Object.assign(this.boxes[this.selected], rectFromPoints(fixed, dragged));
+      const box = this.boxes[this.selected];
+      Object.assign(box, rectFromPoints(fixed, dragged));
+      if (a.original.polygon) box.polygon = scalePolygon(a.original.polygon, a.original, box);
     }
     this.draw();
   }
@@ -471,7 +603,16 @@ export class AnnotationCanvas {
     this.action = null;
     if (!a) return;
 
-    if (a.type === "pending") {
+    if (a.type === "sam-pending") {
+      this.sam.points.push({ x: a.start.x, y: a.start.y, label: a.label });
+      this.runSam();
+    } else if (a.type === "sam-box") {
+      const rect = rectFromPoints(a.start, a.end);
+      if (rect.w >= MIN_BOX_SIZE && rect.h >= MIN_BOX_SIZE) {
+        this.sam.box = rect;
+        this.runSam();
+      }
+    } else if (a.type === "pending") {
       // It was a click: select the box or proposal under it, or nothing.
       if (a.hit.kind === "proposal" && a.ctrl) this.toggleTick(a.hit.index);   // Ctrl+click ticks
       else if (a.hit.kind === "proposal") this.selectProposal(a.hit.index);
@@ -518,6 +659,7 @@ export class AnnotationCanvas {
   updateCursor(screen) {
     const handle = this.handleAt(screen);
     if (this.panKeyDown) this.canvas.style.cursor = "grab";
+    else if (this.tool === "sam") this.canvas.style.cursor = this.sam.busy ? "progress" : "copy";
     else if (handle === "nw" || handle === "se") this.canvas.style.cursor = "nwse-resize";
     else if (handle === "ne" || handle === "sw") this.canvas.style.cursor = "nesw-resize";
     else if (this.selected >= 0 && this.boxAt(screen) === this.selected) this.canvas.style.cursor = "move";
@@ -551,7 +693,7 @@ export class AnnotationCanvas {
     const ratio = window.devicePixelRatio || 1;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    if (!this.image) return;
+    if (!this.image) return this.onDraw?.();
 
     const { scale, x, y } = this.view;
     ctx.imageSmoothingEnabled = scale < 2;   // show sharp pixels when zoomed in far
@@ -568,6 +710,56 @@ export class AnnotationCanvas {
       const preview = rectFromPoints(this.action.start, this.action.end);
       this.drawBox({ ...preview, class_name: this.currentClass }, false, true);
     }
+    if (this.tool === "sam") this.drawSam();
+    this.onDraw?.();
+  }
+
+  // The smart-select preview: SAM's outline, the prompt box, and the clicks
+  // (green: the object, red: not the object).
+  drawSam() {
+    const ctx = this.ctx;
+    const color = this.currentClass ? this.colorFor(this.currentClass) : "#7c3aed";
+    const dragging = this.action?.type === "sam-box" ? rectFromPoints(this.action.start, this.action.end) : null;
+    const box = dragging ?? this.sam.box;
+    if (box) {
+      const s = this.toScreen(box);
+      ctx.strokeStyle = "#7c3aed";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(s.x, s.y, box.w * this.view.scale, box.h * this.view.scale);
+      ctx.setLineDash([]);
+    }
+    if (this.sam.result) {
+      this.tracePolygon(this.sam.result.polygon);
+      ctx.fillStyle = withAlpha(color, 0.35);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash(this.sam.busy ? [5, 4] : []);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    for (const p of this.sam.points) {
+      const s = this.toScreen(p);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 5.5, 0, 2 * Math.PI);
+      ctx.fillStyle = p.label ? "#059669" : "#dc2626";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+    }
+  }
+
+  tracePolygon(polygon) {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    polygon.forEach(([px, py], i) => {
+      const s = this.toScreen({ x: px, y: py });
+      if (i === 0) ctx.moveTo(s.x, s.y);
+      else ctx.lineTo(s.x, s.y);
+    });
+    ctx.closePath();
   }
 
   drawBox(box, isSelected, isPreview = false) {
@@ -577,11 +769,21 @@ export class AnnotationCanvas {
     const w = box.w * this.view.scale;
     const h = box.h * this.view.scale;
 
-    ctx.lineWidth = isSelected ? 3 : 2;
+    if (box.polygon?.length >= 3) {   // an outline: tinted shape, with a thin box around it
+      this.tracePolygon(box.polygon);
+      ctx.fillStyle = withAlpha(color, isSelected ? 0.4 : 0.25);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      ctx.globalAlpha = 0.55;
+    }
+    ctx.lineWidth = isSelected ? 3 : box.polygon ? 1 : 2;
     ctx.strokeStyle = color;
     ctx.setLineDash(isPreview ? [6, 4] : []);
     ctx.strokeRect(topLeft.x, topLeft.y, w, h);
     ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
 
     if (isSelected) {
       ctx.fillStyle = withAlpha(color, 0.15);
@@ -651,7 +853,18 @@ function rectFromPoints(a, b) {
 }
 
 function proposalToBox(p) {
-  return { class_name: p.class_name, x: p.x, y: p.y, w: p.w, h: p.h, origin: "model", proposal_id: p.id };
+  return { class_name: p.class_name, x: p.x, y: p.y, w: p.w, h: p.h, polygon: p.polygon ?? null,
+           origin: "model", proposal_id: p.id };
+}
+
+function emptySam() {
+  return { points: [], box: null, result: null, error: null, busy: false, request: 0 };
+}
+
+// A resized box stretches its outline with it.
+function scalePolygon(polygon, from, to) {
+  const sx = to.w / from.w, sy = to.h / from.h;
+  return polygon.map(([px, py]) => [to.x + (px - from.x) * sx, to.y + (py - from.y) * sy]);
 }
 
 function opposite(corner) {
