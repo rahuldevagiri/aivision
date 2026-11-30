@@ -306,6 +306,6 @@ Exported dataset in `dataset/`: CC BY-NC-SA 4.0 (from SH17).
 - [x] Effort study: manual vs assisted
 - [x] Repo: README, `docker compose up`, evaluation scripts, tests
 - [x] Exported dataset with images (`dataset/`)
-- [ ] GitHub Release with the two model zips; professor added as collaborator
+- [x] Trained models shared on Google Drive (public links in the README); repo to be made public
 - [ ] Report (from this file)
 - [ ] Demo video: upload → AI-assisted labelling → correction (relabel, reject) → export

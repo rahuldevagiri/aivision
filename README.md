@@ -38,6 +38,21 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
 Projects, images and trained models are stored in `./data`, the same folder the app uses
 when run without Docker. After pulling new code, rebuild once: `docker compose up --build`.
 
+## Trained models (optional download)
+
+OWLv2 and SAM download by themselves on first start. The two RT-DETR models fine-tuned in this
+project (80 MB each) are kept out of git and shared on Google Drive:
+
+| Model | Labels | Trained on | Download |
+|---|---|---|---|
+| `bccd_r18` | RBC, WBC, Platelets | BCCD blood smears, 205 images (mAP@0.5 0.924) | [bccd_r18.zip](https://drive.google.com/file/d/1zN-fe08z9uZvwT--yoy6TFJdVnsSTBF1/view?usp=sharing) |
+| `sh17_r18` | person, head, helmet, safety-vest, gloves, glasses | SH17 construction sites, 3000 images (mAP@0.5 0.679) | [sh17_r18.zip](https://drive.google.com/file/d/1x_O9XyUN1pLKOqRZmAMzx5iTxtI77pTp/view?usp=sharing) |
+
+Unzip each so that the files end up like `data/models/bccd_r18/model.safetensors`
+(next to `classes.json` and `config.json`), then restart the app (or the container: `./data` is
+shared with Docker). A project uses a trained model once you choose it under
+**AI assistant → Model**; it suggests only its own labels, so give the project the same label names.
+
 ## Try it in 5 minutes (for graders)
 
 1. `docker compose up`, open http://localhost:8000.
@@ -48,8 +63,8 @@ when run without Docker. After pulling new code, rebuild once: `docker compose u
 4. **New project** with your own labels (for example `car, person, bicycle`), drop a few of
    your own photos on the page, set **Mode: AI-assisted** and press **S**: the AI suggests boxes
    for labels it has never been trained on. Untick or relabel wrong ones, **Enter** accepts.
-5. Optional, the trained models: download `model_bccd_r18.zip` and `model_sh17_r18.zip` from this
-   repository's **Releases** page, unzip both into `data/models/`, restart, and choose them under
+5. Optional, the trained models (see [Trained models](#trained-models-optional-download) below):
+   download both zips, unzip them into `data/models/`, restart, and choose them under
    **AI assistant → Model**. `bccd_r18` needs labels `RBC, WBC, Platelets` and blood smear images
    (`scripts/bccd_to_coco.py` prepares the public BCCD test set).
 6. **Export** (top bar) as COCO, YOLO or Pascal VOC.
